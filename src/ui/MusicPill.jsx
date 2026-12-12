@@ -112,15 +112,17 @@ export default function MusicPill({ onNav, flash }) {
   else if (music.kind === 'mic') { title = 'Listening'; sub = 'Dancing to the music around you'; }
   else if (music.kind === 'capture') { title = music.label || 'Tab audio'; sub = 'Shared audio'; }
   else { title = 'Play music'; sub = 'He dances to it'; }
-  const isPlaying = spot ? now && !now.paused : playing || music.kind === 'mic' || music.kind === 'capture';
+  const isPlaying = spot ? !!now && !now.paused : playing || music.kind === 'mic' || music.kind === 'capture';
+  // pause icon while something you can pause is playing (in Spotify mode: your Spotify song)
+  const showPause = spot ? isPlaying : playing;
 
   return (
     <div className={'pill' + (isPlaying ? ' on' : '') + (spot ? ' spot' : '') + (away ? ' away' : '')} role="region" aria-label="Music">
       <span className="pill-logo" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7 9.4c3.4-1 7.2-.7 10 .9M7.6 12.4c2.8-.8 5.8-.5 8.2.8M8.2 15.2c2.2-.6 4.4-.4 6.3.6" fill="none" stroke="var(--pill-bg)" strokeWidth="1.6" strokeLinecap="round" /></svg>
       </span>
-      <button className="pill-play" onClick={toggle} aria-label={isPlaying && music.kind !== 'mic' ? 'Pause' : 'Play'}>
-        {isPlaying && music.kind !== 'mic' && music.kind !== 'capture' ? (
+      <button className="pill-play" onClick={toggle} aria-label={showPause ? 'Pause' : 'Play'}>
+        {showPause ? (
           <svg viewBox="0 0 24 24" width="14" height="14"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" /></svg>
         ) : (
           <svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5.5v13l11-6.5z" fill="currentColor" /></svg>
