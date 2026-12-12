@@ -12,7 +12,7 @@ const USER = import.meta.env.VITE_LASTFM_USER || '';
 const KEY = import.meta.env.VITE_LASTFM_KEY || '';
 export const OWNER = import.meta.env.VITE_LASTFM_NAME || 'David';
 
-// dev only: ?np=Artist|Title fakes a now-playing song, to try the card without a Last.fm key
+// dev only: ?np=Artist|Title;Artist|Title fakes your recent songs, to try the card offline
 const FAKE = import.meta.env.DEV ? new URLSearchParams(location.search).get('np') : null;
 
 export const nowPlayingOn = () => !!(LB || (USER && KEY) || FAKE);
@@ -22,37 +22,49 @@ const lbTrack = (l, live) => {
   const url = m?.additional_info?.origin_url || '';
   return m?.track_name ? { title: m.track_name, artist: m.artist_name || '', art: '', live, url: /open\.spotify\.com/.test(url) ? url : '' } : null;
 };
-async function listenBrainz() {
+const key = (t) => (t.artist + '|' + t.title).toLowerCase();
+const dedupe = (list) => { const seen = new Set(); return list.filter((t) => t && !seen.has(key(t)) && seen.add(key(t))); };
+
+async function listenBrainz(n) {
   const base = 'https://api.listenbrainz.org/1/user/' + encodeURIComponent(LB);
-  const now = await fetch(base + '/playing-now').then((r) => r.json()).catch(() => null);
-  const t = lbTrack(now?.payload?.listens?.[0], true);
-  if (t) return t;
-  const last = await fetch(base + '/listens?count=1').then((r) => r.json()).catch(() => null);
-  return lbTrack(last?.payload?.listens?.[0], false);
+  const get = (p) => fetch(base + p).then((r) => r.json()).catch(() => null);
+  const [now, last] = await Promise.all([get('/playing-now'), get('/listens?count=' + n * 2)]);
+  return dedupe([lbTrack(now?.payload?.listens?.[0], true), ...(last?.payload?.listens || []).map((l) => lbTrack(l, false))]).slice(0, n);
 }
 
-// → { title, artist, art, live } or null
-export async function nowPlaying() {
-  if (FAKE) {
-    const [artist, title] = FAKE.split('|');
-    return { title: title || artist, artist: title ? artist : '', art: '', live: true };
-  }
-  if (LB) return listenBrainz();
-  if (!USER || !KEY) return null;
-  const q = new URLSearchParams({ method: 'user.getrecenttracks', user: USER, api_key: KEY, format: 'json', limit: '1' });
+async function lastFm(n) {
+  const q = new URLSearchParams({ method: 'user.getrecenttracks', user: USER, api_key: KEY, format: 'json', limit: String(n * 2) });
   const r = await fetch('https://ws.audioscrobbler.com/2.0/?' + q);
-  if (!r.ok) return null;
-  const t = (await r.json())?.recenttracks?.track?.[0];
-  if (!t) return null;
-  const art = (t.image || []).map((i) => i['#text']).filter(Boolean).pop() || '';
-  return {
-    title: t.name,
-    artist: t.artist?.['#text'] || t.artist?.name || '',
-    // Last.fm's placeholder star image means "no cover"
-    art: /2a96cbd8b46e442fc41c2b86b821562f/.test(art) ? '' : art,
-    live: t['@attr']?.nowplaying === 'true',
-  };
+  if (!r.ok) return [];
+  const list = (await r.json())?.recenttracks?.track || [];
+  return dedupe(list.map((t) => {
+    const art = (t.image || []).map((i) => i['#text']).filter(Boolean).pop() || '';
+    return {
+      title: t.name,
+      artist: t.artist?.['#text'] || t.artist?.name || '',
+      // Last.fm's placeholder star image means "no cover"
+      art: /2a96cbd8b46e442fc41c2b86b821562f/.test(art) ? '' : art,
+      live: t['@attr']?.nowplaying === 'true',
+      url: '',
+    };
+  })).slice(0, n);
 }
+
+// → your latest songs, newest first: [{ title, artist, art, live, url }] (live = playing right now)
+export async function recentSongs(n = 10) {
+  if (FAKE) {
+    // ?np=Artist|Title;Artist|Title…
+    return FAKE.split(';').map((x, i) => {
+      const [artist, title] = x.split('|');
+      return { title: title || artist, artist: title ? artist : '', art: '', live: i === 0, url: '' };
+    });
+  }
+  if (LB) return listenBrainz(n);
+  if (USER && KEY) return lastFm(n);
+  return [];
+}
+
+export const songKey = key;
 
 // → { preview, art } from Apple's search (cached per song)
 const cache = new Map();

@@ -89,6 +89,8 @@ const HERO_PRESET = {
   particles: ['#ffd27a', '#e0261a', '#ffffff'],
   fur: { ...EMBER.fur, gravity: 0.12, lean: 0.7 }, // strands stand out more – reads better from below
 };
+// tap him on the main page for a random costume: his landing coat or any fur / flower one
+const HERO_LOOKS = [HERO_PRESET, ...FUR_PRESETS.filter((p) => p.id !== 'fur-ember'), ...FLOWER_PRESETS];
 function CameraRig({ view, onSettled, entrance }) {
   const { camera, size } = useThree();
   const s = useRef({ t0: performance.now(), tgt: new THREE.Vector3(0, 3, 0), pos: new THREE.Vector3(), off: 0, settled: false, view: null });
@@ -348,15 +350,38 @@ export default function App() {
   const [shakeKey, setShakeKey] = useState(0);
 
   const chosen = mode === 'fur' ? FUR_PRESETS[furIdx] : FLOWER_PRESETS[flowerIdx];
-  // landing page: warm red/orange coat so he pops against the blue sky
-  const preset = view === 'hero' ? HERO_PRESET : chosen;
+  // landing page: starts in his warm red/orange coat; tap him for a random costume
+  const [heroLook, setHeroLook] = useState(0);
+  const preset = view === 'hero' ? HERO_LOOKS[heroLook] : chosen;
   const burst = useCallback(() => setBurstKey((k) => k + 1), []);
   const shake = useCallback(() => setShakeKey((k) => k + 1), []);
+  // a random costume each tap – never the one he has on
+  const nextLook = useCallback(() => {
+    setHeroLook((i) => (i + 1 + Math.floor(Math.random() * (HERO_LOOKS.length - 1))) % HERO_LOOKS.length);
+    burst(); shake();
+  }, [burst, shake]);
   // tapping him where he peeks out of the footer
   useEffect(() => {
-    window.addEventListener('dancer-poke', shake);
-    return () => window.removeEventListener('dancer-poke', shake);
-  }, [shake]);
+    window.addEventListener('dancer-poke', nextLook);
+    return () => window.removeEventListener('dancer-poke', nextLook);
+  }, [nextLook]);
+  // tapping him anywhere on the main page (not on text, links or buttons over him)
+  useEffect(() => {
+    const sc = scrollerRef.current;
+    if (!sc || view !== 'hero') return;
+    const SKIP = 'a,button,input,textarea,label,p,h1,h2,h3,h4,li,img,figure,video,nav,.pill,.menu,.work,.stack-list';
+    const onHim = (e) => {
+      const b = scrollState.box, c = document.querySelector('canvas')?.getBoundingClientRect();
+      if (!b || !c || e.target.closest?.(SKIP)) return false;
+      const x = e.clientX - c.left, y = e.clientY - c.top;
+      return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+    };
+    const click = (e) => { if (onHim(e)) nextLook(); };
+    const move = (e) => { sc.style.cursor = onHim(e) ? 'pointer' : ''; };
+    sc.addEventListener('click', click);
+    sc.addEventListener('pointermove', move, { passive: true });
+    return () => { sc.removeEventListener('click', click); sc.removeEventListener('pointermove', move); sc.style.cursor = ''; };
+  }, [view, nextLook]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -376,7 +401,7 @@ export default function App() {
   }, [mode, burst, shake]);
 
   return (
-    <div ref={appRef} className={'app ' + view + (ready ? ' ready' : '') + (preset.dark ? ' dark' : '')} style={view === 'studio' ? (preset.dark ? { '--bg1': '#2a2a2a', '--bg2': '#070707' } : { '--bg1': '#ffffff', '--bg2': '#e7e7e7' }) : { '--bg1': '#ffffff', '--bg2': '#ffffff' }}>
+    <div ref={appRef} className={'app ' + view + (ready ? ' ready' : '') + (view === 'studio' && preset.dark ? ' dark' : '')} style={view === 'studio' ? (preset.dark ? { '--bg1': '#2a2a2a', '--bg2': '#070707' } : { '--bg1': '#ffffff', '--bg2': '#e7e7e7' }) : { '--bg1': '#ffffff', '--bg2': '#ffffff' }}>
       <Sky />
       <Canvas
         shadows={DBG.shadow ? { type: THREE.PCFShadowMap } : false}

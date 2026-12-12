@@ -1086,8 +1086,8 @@ button {
 .pill-btn { width: 34px; height: 34px; border-radius: 50%; flex: none; transition: background 0.2s; }
 .pill-btn:hover { background: var(--pill-line) !important; }
 .pill-sep { width: 1px; height: 22px; background: var(--pill-line); flex: none; }
-.pill-sp { color: var(--pill-soft) !important; }
-.pill-sp:hover, .pill-sp.on { color: #1ed760 !important; }
+.pill-sp, .pill-sp:hover, .pill-sp.on { color: #1ed760 !important; } /* always Spotify green */
+.pill-mic.on { background: var(--pill-ink, #111) !important; color: var(--pill-bg) !important; }
 @media (max-width: 720px) {
   .pill { bottom: 14px; height: 48px; gap: 8px; }
   .pill-txt { width: 132px; }
@@ -1116,3 +1116,4 @@ button {
 .pill-live { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: #1ed760; border: 2px solid var(--pill-bg); animation: pill-live 1.6s ease-in-out infinite; }
 @keyframes pill-live { 50% { box-shadow: 0 0 0 4px rgba(30, 215, 96, 0.25); } }
 @media (max-width: 720px) { .pill-txt { width: 150px; } }
+.pill-prev { margin-right: -6px; }

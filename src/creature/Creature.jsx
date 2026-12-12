@@ -19,6 +19,7 @@ const _n2 = new THREE.Vector3();
 const _P = new THREE.Vector3();
 const _N = new THREE.Vector3();
 const _v = new THREE.Vector3();
+const _hb = new THREE.Vector3();
 const _prev = new THREE.Vector3();
 const _col = new THREE.Color();
 const DBGQ = new URLSearchParams(location.search);
@@ -291,6 +292,21 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     }
     applyPose(rig, pose);
     acts.place(rig, state.camera, dt);
+
+    // where he is on screen (canvas px), so a tap on him can change his coat (App.jsx)
+    {
+      const cam = state.camera, W = state.size.width, H = state.size.height;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let i = 0; i < NUM_BONES; i++) {
+        rig.bones[i].getWorldPosition(_hb).project(cam);
+        const sx = (_hb.x + 1) * 0.5 * W, sy = (1 - _hb.y) * 0.5 * H;
+        if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
+        if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+      }
+      const d = rig.bones[0].getWorldPosition(_hb).distanceTo(cam.position);
+      const pad = 0.42 * (H / (2 * d * Math.tan((cam.fov * Math.PI) / 360))); // his fur reaches ~0.4 out
+      scrollState.box = { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad * 0.4 };
+    }
 
     // ---- GPU skin matrices + secondary motion
     for (let i = 0; i < NUM_BONES; i++) {

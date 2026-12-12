@@ -361,12 +361,13 @@ const ACTS = {
   bike: {
     dur: 13.8,
     frame(t, p, A, X) {
-      const out = 3.4;
+      // walk right out of the shot: the wider the screen, the further (and a bit brisker)
+      const out = X.out, v = Math.max(1, out / 3.4);
       if (t < 3.3) {
         const k = seg(t, 0, 0.5);
         p.facing = lerp(0, -Math.PI / 2, k);
-        walk(p, WALK_W * t, 0.5 + 0.5 * k);
-        A.root.x = -Math.min(out, Math.max(0, (t - 0.35) * WALK_V));
+        walk(p, WALK_W * v * t, 0.5 + 0.5 * k);
+        A.root.x = -Math.min(out, Math.max(0, (t - 0.35) * WALK_V * v));
         return;
       }
       const bk = A.bike;
@@ -455,11 +456,20 @@ export class Acts {
     return (this.last = this.deck.shift());
   }
 
-  // the loop he rides round, squeezed to fit narrower screens
+  // how far left he has to go to be out of the act shot (App.jsx CameraRig: the act framing sits
+  // at 1.42× the hero distance and pans up to 0.9 after him), plus room for his fur
+  offX(aspect) {
+    const halfW = 3.65 * Math.max(1, 0.78 / aspect) * 1.42 * Math.tan((34 * Math.PI) / 360) * aspect;
+    return Math.max(3.4, halfW + 0.9 + 0.75);
+  }
+
+  // the loop he rides round, squeezed to fit narrower screens; it starts off-screen on the left
   path(aspect) {
     const sx = Math.max(0.5, Math.min(1, aspect / 1.78));
-    if (this._path && this._sx === sx) return this._path;
-    const pts = [[-3.6, 0.35], [-1.8, 0.5], [0.2, 0.45], [1.6 * sx, -0.1], [1.5 * sx, -1.2], [0.2, -1.75], [-1.3 * sx, -1.2], [-1.1 * sx, -0.25], [-0.45, 0.08], [0, 0]];
+    const out = this.offX(aspect);
+    if (this._path && this._sx === sx && this._out === out) return this._path;
+    this._out = out;
+    const pts = [[-out - 0.2, 0.35], [-1.8, 0.5], [0.2, 0.45], [1.6 * sx, -0.1], [1.5 * sx, -1.2], [0.2, -1.75], [-1.3 * sx, -1.2], [-1.1 * sx, -0.25], [-0.45, 0.08], [0, 0]];
     this._path = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
     this._len = this._path.getLength();
     this._sx = sx;
@@ -491,7 +501,7 @@ export class Acts {
     A.ik.poleL.set(1, -0.35, -0.5); A.ik.poleR.set(-1, -0.35, -0.5);
     A.ball.on = A.bike.on = false;
     A.ball.squash = 0;
-    act.frame(t, p, A, { path: this.path(aspect), pathLen: this._len });
+    act.frame(t, p, A, { path: this.path(aspect), pathLen: this._len, out: this.offX(aspect) });
 
     const w = ss(t / 0.5) * (1 - ss((t - (act.dur - 0.6)) / 0.6)) * fade;
     this.w = w;

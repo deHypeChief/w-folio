@@ -71,23 +71,47 @@ class MusicEngine {
     return true;
   }
 
-  // a local file, or a track hosted with the site (opts.url); opts.onEnded: play the next one
+  // a local file, or a track hosted with the site (opts.url); opts.onEnded: play the next one.
+  // opts.fade = { in, out } seconds: fade in at the start and out before the end (song previews
+  // stop at 30 s – this lets them bow out instead of cutting off). Skipping always fades quickly.
   async startFile(file, opts = {}) {
+    const ctx = this.ctx;
     const el = new Audio();
     el.src = opts.url || URL.createObjectURL(file);
     el.loop = !opts.onEnded;
     if (opts.onEnded) el.addEventListener('ended', opts.onEnded);
     el.crossOrigin = 'anonymous';
-    const src = this.ctx.createMediaElementSource(el);
-    src.connect(this.an);
-    src.connect(this.ctx.destination);
+    const src = ctx.createMediaElementSource(el);
+    // through a gain, so the dancer hears the fade too and eases off with it
+    const g = ctx.createGain();
+    const fade = opts.fade;
+    g.gain.value = fade?.in ? 0 : 1;
+    src.connect(g);
+    g.connect(this.an);
+    g.connect(ctx.destination);
+    let timer = 0;
+    if (fade) {
+      timer = setInterval(() => {
+        const t = el.currentTime, d = el.duration;
+        if (!(d > 0) || el.paused) return;
+        const v = Math.max(0, Math.min(1, fade.in ? t / fade.in : 1, fade.out ? (d - t) / fade.out : 1));
+        g.gain.setTargetAtTime(v * v, ctx.currentTime, 0.05); // eased: softer near silence
+      }, 50);
+    }
     await el.play();
     this.audioEl = el;
     return () => {
-      el.pause();
-      src.disconnect();
-      if (!opts.url) URL.revokeObjectURL(el.src);
+      clearInterval(timer);
       this.audioEl = null;
+      // fade out over ~0.3 s, then let go – the next song can start underneath
+      g.gain.cancelScheduledValues(ctx.currentTime);
+      g.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      setTimeout(() => {
+        el.pause();
+        src.disconnect();
+        g.disconnect();
+        if (!opts.url) URL.revokeObjectURL(el.src);
+      }, 400);
     };
   }
 
