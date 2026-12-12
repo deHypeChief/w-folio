@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { music } from '../music/MusicEngine.js';
 import { TRACKS } from '../music/tracks.js';
 import * as sp from '../music/spotify.js';
-import { lastfmOn, nowPlaying, findPreview, spotifyLink, OWNER } from '../music/lastfm.js';
+import { nowPlayingOn, nowPlaying, findPreview, spotifyLink, OWNER } from '../music/nowPlaying.js';
 
 // Main-page music pill: play / pause, next, what's playing, and a Spotify button.
 //  - default: your own tracks (music/tracks.js), or the demo beat while there are none
 //  - mic: he listens to whatever plays around you (on by default after the first click)
 //  - Spotify: connect, then it controls your Spotify and he dances by listening
-//  - Last.fm (when set up): shows what you're listening to; play = its 30-second preview
+//  - ListenBrainz / Last.fm (when set up): shows what you're listening to; play = its 30-second preview
 export default function MusicPill({ onNav, flash }) {
   const [, force] = useState(0);
   useEffect(() => music.on(() => force((n) => n + 1)), []);
@@ -18,10 +18,10 @@ export default function MusicPill({ onNav, flash }) {
   const bars = useRef();
   const [src, setSrc] = useState('own'); // which file is playing: your tracks, or the 'np' preview
 
-  // what you're listening to (Last.fm), checked every 20 s, and its preview + cover
+  // what you're listening to (ListenBrainz or Last.fm), checked every 20 s, and its preview + cover
   const [np, setNp] = useState(null); // { title, artist, art, live, preview }
   useEffect(() => {
-    if (!lastfmOn()) return;
+    if (!nowPlayingOn()) return;
     let live = true;
     const tick = async () => {
       if (document.hidden) return;
@@ -121,7 +121,7 @@ export default function MusicPill({ onNav, flash }) {
   };
 
   const spotify = () => {
-    if (np && !sp.isLoggedIn()) { window.open(spotifyLink(np.title, np.artist), '_blank', 'noopener'); return; }
+    if (np && !sp.isLoggedIn()) { window.open(spotifyLink(np.title, np.artist, np.url), '_blank', 'noopener'); return; }
     if (spot) { setSpot(false); return; }
     if (!sp.isLoggedIn()) {
       if (sp.getClientId()) return sp.login();
