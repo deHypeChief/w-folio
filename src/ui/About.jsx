@@ -76,6 +76,9 @@ const About = forwardRef(function About({ appRef, onNav }, ref) {
           F.on = r.top < h;
           F.f = Math.min(1, Math.max(0, (h - r.top) / r.height));
           F.dy = Math.max(0, r.bottom - h);
+          // where the footer's text ends on screen: he stays below it (so the links stay readable)
+          const cols = el.querySelector('.foot-cols');
+          F.clear = cols ? cols.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
           if (appRef.current) appRef.current.dataset.foot = F.on ? '1' : '';
         }
         // photo: opens from a small rounded square to the full frame as it comes up the screen

@@ -9,12 +9,13 @@ import Panel from './ui/Panel.jsx';
 import MusicPanel from './ui/MusicPanel.jsx';
 import MusicPill from './ui/MusicPill.jsx';
 import { music } from './music/MusicEngine.js';
-import { attachSmoothScroll, smoothTo, jumpTo } from './smoothScroll.js';
+import { attachSmoothScroll, smoothTo, jumpTo, setSnap } from './smoothScroll.js';
 import Nav from './ui/Nav.jsx';
 import Poster, { Sky } from './ui/Poster.jsx';
 import { TickerWorld } from './ui/Ticker.jsx';
 import About from './ui/About.jsx';
 import { scrollState, LEDGE_Z, LEDGE_CLIP } from './scrollState.js';
+const _top = new THREE.Vector3();
 import { JUMP_IDS, JUMPS } from './creature/entrance.js';
 let jumpN = Math.floor(Math.random() * JUMP_IDS.length);
 const nextJump = () => Q.get('jump') || JUMP_IDS[jumpN++ % JUMP_IDS.length];
@@ -178,7 +179,11 @@ function CameraRig({ view, onSettled, entrance }) {
         const fe = F.f * F.f * (3 - 2 * F.f);
         const d = dist * 0.86;
         const ppu = size.height / (2 * d * Math.tan((FOV * Math.PI) / 360)); // screen px per world unit at his head
-        const shift = F.dy / ppu + (1 - fe) * 0.5 - 0.3; // fully in: head and hands up out of the strip
+        // fully in: head and hands up out of the strip – but never up over the footer's text:
+        // st.footAdj lowers him just enough that the top of his head (or hat) sits under it
+        // (measured on screen below, each frame)
+        const shift = F.dy / ppu + (1 - fe) * 0.5 - 0.3 + (st.footAdj || 0);
+        st.footPpu = ppu;
         st.pos.set(0.12 * Math.sin(t * 0.23), 1.77 + bob + shift, d);
         _look.set(0, 2.44 + bob * 0.5 + shift, 0);
         k = 1;
@@ -196,6 +201,14 @@ function CameraRig({ view, onSettled, entrance }) {
     st.tgt.lerp(_look, k);
     st.off += (off - st.off) * k;
     camera.lookAt(st.tgt);
+    // footer: where does the top of his head / hat land on screen? ease him toward sitting
+    // 18px under the footer's text (only ever lower than his usual peek, never higher)
+    if (view === 'hero' && scrollState.foot.on && scrollState.foot.clear > 0 && scrollState.topY) {
+      camera.updateMatrixWorld();
+      const sy = (1 - _top.set(0, scrollState.topY, 0).project(camera).y) * 0.5 * size.height;
+      const err = (scrollState.foot.clear + 18 - sy) / (st.footPpu || 200); // + = he is too high
+      st.footAdj = Math.max(0, (st.footAdj || 0) + err * (1 - Math.exp(-dt * 4)));
+    }
     // selfie: wide lens and a tilted, handheld angle
     const sw = view === 'hero' ? st.selfie || 0 : 0;
     if (sw > 0) camera.rotateZ(scrollState.selfie.roll * sw);
@@ -322,6 +335,11 @@ export default function App() {
   }, [view]);
   const [toast, setToast] = useState('');
   useEffect(() => attachSmoothScroll(scrollerRef.current), []); // glide, don't jump
+  // the first scroll down from the landing screen glides to the About peek, then lets go
+  useEffect(() => {
+    setSnap(view === 'hero' ? () => scrollerRef.current?.clientHeight ?? null : null);
+    return () => setSnap(null);
+  }, [view]);
   const appRef = useRef();
   const [ready, setReady] = useState(false); // intro finished: corner labels may show
   useEffect(() => {

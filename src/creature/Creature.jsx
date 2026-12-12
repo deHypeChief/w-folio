@@ -329,6 +329,8 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
       const d = rig.bones[0].getWorldPosition(_hb).distanceTo(cam.position);
       const pad = 0.42 * (H / (2 * d * Math.tan((cam.fov * Math.PI) / 360))); // his fur reaches ~0.4 out
       scrollState.box = { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad * 0.4 };
+      // top of his head with its coat, world height (the hat writes its own top instead)
+      if (!hat) scrollState.topY = rig.bones.find((b) => b.name === 'head').getWorldPosition(_hb).y + 0.36 + (st.current.look?.surfaceOffset ?? 0.14);
     }
 
     // ---- GPU skin matrices + secondary motion

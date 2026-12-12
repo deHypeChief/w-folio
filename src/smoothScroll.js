@@ -10,7 +10,24 @@ const LERP = 7.5; // how fast the page catches up with the wheel (per second)
 
 let el = null;
 let cur = 0, target = 0, raf = 0, last = 0;
-let trip = null; // { from, to, t0, dur } while smoothTo is running
+let trip = null; // { from, to, t0, dur, lock } while smoothTo is running
+
+// Guided first scroll: from the landing screen, the first scroll down (wheel, trackpad, keys,
+// swipe) takes over and glides the page to one spot (the About peek), then lets go. snapAt()
+// gives that spot, or null when off. Input during the glide – and a trackpad's leftover
+// momentum right after it – is swallowed, so you land there instead of flying past.
+let snapAt = null;
+let swallow = false, lastWheel = 0;
+export function setSnap(fn) { snapAt = fn; }
+function snapDown() {
+  const s = snapAt?.();
+  if (s == null || trip?.lock) return !!trip?.lock;
+  if (cur >= s - 2) return false; // already there or past it: scroll as normal
+  trip = { from: el.scrollTop, to: clamp(s), t0: performance.now(), dur: 1150, lock: true };
+  swallow = true;
+  run();
+  return true;
+}
 
 const max = () => (el ? el.scrollHeight - el.clientHeight : 0);
 const clamp = (v) => Math.max(0, Math.min(max(), v));
@@ -53,6 +70,11 @@ function onWheel(e) {
   else if (e.deltaMode === 2) dy *= el.clientHeight;
   if (!dy || innerScroller(e.target, dy)) return;
   e.preventDefault();
+  const now = performance.now(), gap = now - lastWheel;
+  lastWheel = now;
+  if (trip?.lock) return; // gliding: hold on
+  if (swallow) { if (gap < 180) return; swallow = false; } // trackpad momentum after the glide
+  if (dy > 0 && snapDown()) return;
   if (trip) { trip = null; target = cur; }
   target = clamp(target + dy);
   run();
@@ -64,13 +86,29 @@ function onKey(e) {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   const h = el.clientHeight;
   const d = { ArrowDown: 120, ArrowUp: -120, PageDown: h * 0.85, PageUp: -h * 0.85 }[e.key];
+  const down = d > 0 || (e.key === ' ' && !e.shiftKey);
+  if ((d || e.key === ' ') && (trip?.lock || (down && snapDown()))) { e.preventDefault(); return; }
   if (d) { e.preventDefault(); if (trip) { trip = null; target = cur; } target = clamp(target + d); run(); }
   else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); smoothTo(e.key === 'Home' ? 0 : max()); }
+}
+
+// touch: a swipe up (page down) on the landing screen starts the glide instead of scrolling
+let ty = null;
+function onTouchStart(e) { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }
+function onTouchMove(e) {
+  if (trip?.lock) { e.preventDefault(); return; }
+  if (ty == null) return;
+  const dy = ty - e.touches[0].clientY;
+  if (dy > 6 && !innerScroller(e.target, dy) && snapDown()) e.preventDefault();
+  else if (Math.abs(dy) > 6) ty = null; // a normal scroll: leave it alone
 }
 
 // scrolled some other way (touch, scrollbar, find-in-page): take that as the new resting point
 function onScroll() {
   if (raf) return;
+  // a native scroll (touch momentum, scrollbar) heading down from the landing screen
+  // (not a jump straight past it – a scrollbar drag, find-in-page, a link)
+  if (el.scrollTop > cur + 2 && el.scrollTop < (snapAt?.() ?? 0) && snapDown()) return;
   cur = target = el.scrollTop;
 }
 
@@ -97,10 +135,14 @@ export function attachSmoothScroll(node) {
   cur = target = el.scrollTop;
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('scroll', onScroll, { passive: true });
+  el.addEventListener('touchstart', onTouchStart, { passive: true });
+  el.addEventListener('touchmove', onTouchMove, { passive: false });
   window.addEventListener('keydown', onKey);
   return () => {
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('scroll', onScroll);
+    el.removeEventListener('touchstart', onTouchStart);
+    el.removeEventListener('touchmove', onTouchMove);
     window.removeEventListener('keydown', onKey);
     cancelAnimationFrame(raf); raf = 0; el = null;
   };

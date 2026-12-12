@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEDGE_CLIP } from '../scrollState.js';
+import { LEDGE_CLIP, scrollState } from '../scrollState.js';
 
 // A fluffy Santa hat he wears through December (Creature.jsx puts it on his head bone).
 // Soft red velvet that folds over and hangs down the side, a white fur brim and pompom (fur like
@@ -432,6 +432,10 @@ export function makeHat() {
     for (let i = 0; i <= SEG; i++) curve.getPoint(i / SEG, P[i]);
     tube(P);
     syncTex();
+    // its highest point (cloth + fur), so the page can keep text clear of it
+    let ty = -1e9;
+    for (const n of node) ty = Math.max(ty, n.p.y);
+    scrollState.topY = ty + 0.12 * sc;
     pom.position.copy(P[SEG]);
   };
   return mount;

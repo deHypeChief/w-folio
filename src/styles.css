@@ -830,7 +830,7 @@ button {
 .foot { position: relative; color: #fff; font-family: var(--disp); overflow: clip; }
 /* black everywhere except the strip at the bottom, which shows the scene (sky goes black too) */
 .foot-inner { background: #000; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding: 200px clamp(40px, 8vw, 200px) 48px; }
-.foot-peek { display: block; width: 100%; height: 34vh; height: 34dvh; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.foot-peek { display: block; width: 100%; height: 52vh; height: 52dvh; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .app[data-foot='1'] .sky { background: #000; }
 /* once the sky is black the footer itself goes see-through, so his head can rise over it uncut */
 .app[data-foot='1'] .foot-inner { background: transparent; }
@@ -853,14 +853,16 @@ button {
 .foot-cols a, .foot-cols button { text-align: left; padding: 0; border: 0; background: none; cursor: pointer; font: 500 clamp(16px, 1.2vw, 19px)/1.3 var(--disp); color: #fff; text-decoration: none; opacity: 0.85; transition: opacity 0.2s; }
 .foot-cols a:hover, .foot-cols button:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
 .foot-note { font: 400 15px/1.4 var(--disp); color: rgba(255, 255, 255, 0.5); }
-.foot-bar { position: absolute; left: clamp(40px, 8vw, 200px); right: clamp(40px, 8vw, 200px); bottom: 28px; z-index: 1; pointer-events: none; display: flex; justify-content: space-between; gap: 20px; font: 400 14px/1.4 var(--disp); color: rgba(255, 255, 255, 0.5); }
+/* the small print sits on a dark strip so it stays readable over his fur */
+.foot-bar { position: absolute; left: clamp(40px, 8vw, 200px); right: clamp(40px, 8vw, 200px); bottom: 28px; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 18px; border-radius: 14px; background: rgba(0, 0, 0, 0.72); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font: 400 14px/1.4 var(--disp); color: rgba(255, 255, 255, 0.8); }
 .foot-bar > * { pointer-events: auto; }
-.foot-bar button { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: rgba(255, 255, 255, 0.75); }
+.foot-bar button { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: #fff; }
 .foot-bar button:hover { color: #fff; }
 @media (max-width: 860px) {
   .foot-inner { padding: 120px 28px 32px; }
   .foot-cols { grid-template-columns: 1fr 1fr; margin-top: 90px; }
-  .foot-bar { left: 24px; right: 24px; bottom: 84px; font-size: 12px; } /* above the floating nav pill */
+  .foot-peek { height: 34vh; height: 34dvh; }
+  .foot-bar { left: 16px; right: 16px; bottom: 84px; padding: 10px 14px; font-size: 12px; } /* above the floating nav pill */
 }
 
 /* ================================================================= socials ==== */
@@ -1094,7 +1096,9 @@ button {
   .pill-txt small { display: none; }
   .pill-play { width: 34px; height: 34px; }
   .pmeta.bl, .pmeta.br { bottom: 84px; }
-  .foot-bar { bottom: 80px; } /* above the pill */
+  /* at the very base; lifts over the music pill only while the pill is up */
+  .foot-bar { bottom: 14px; transition: bottom 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .app:has(.pill:not(.away)) .foot-bar { bottom: 74px; }
 }
 
 /* pill folds into the logo and sinks away while scrolling down, comes back up and unfolds going up */
