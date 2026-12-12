@@ -7,6 +7,7 @@ import Creature from './creature/Creature.jsx';
 import { FUR_PRESETS, FLOWER_PRESETS } from './creature/presets.js';
 import Panel from './ui/Panel.jsx';
 import MusicPanel from './ui/MusicPanel.jsx';
+import MusicPill from './ui/MusicPill.jsx';
 import { music } from './music/MusicEngine.js';
 import { attachSmoothScroll, smoothTo, jumpTo } from './smoothScroll.js';
 import Nav from './ui/Nav.jsx';
@@ -430,6 +431,7 @@ export default function App() {
 
       <About ref={scrollerRef} appRef={appRef} onNav={onNav} />
       <Poster onPlay={() => setView('studio')} />
+      <MusicPill onNav={onNav} flash={flash} />
       {toast && <div className="toast">{toast}</div>}
 
       {/* studio UI stays mounted (Spotify login finishes in MusicPanel) – hidden on the landing view */}

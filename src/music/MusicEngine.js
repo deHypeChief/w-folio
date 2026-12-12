@@ -41,12 +41,17 @@ class MusicEngine {
   emit() { for (const fn of this.listeners) fn(this); }
 
   async start(kind, opts = {}) {
+    this.busy = kind; // a source is starting (the default mic waits for it)
+    try { return await this.startNow(kind, opts); } finally { if (this.busy === kind) this.busy = null; }
+  }
+
+  async startNow(kind, opts) {
     this.stop(false);
     this.error = '';
     const ctx = this.ensure();
     try {
       if (kind === 'demo') this.cleanup = startDemo(ctx, this.an, opts.bpm || 122);
-      else if (kind === 'file') this.cleanup = await this.startFile(opts.file);
+      else if (kind === 'file') this.cleanup = await this.startFile(opts.file, opts);
       else if (kind === 'mic') this.cleanup = await startStream(ctx, this.an, await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       }));
@@ -66,10 +71,12 @@ class MusicEngine {
     return true;
   }
 
-  async startFile(file) {
+  // a local file, or a track hosted with the site (opts.url); opts.onEnded: play the next one
+  async startFile(file, opts = {}) {
     const el = new Audio();
-    el.src = URL.createObjectURL(file);
-    el.loop = true;
+    el.src = opts.url || URL.createObjectURL(file);
+    el.loop = !opts.onEnded;
+    if (opts.onEnded) el.addEventListener('ended', opts.onEnded);
     el.crossOrigin = 'anonymous';
     const src = this.ctx.createMediaElementSource(el);
     src.connect(this.an);
@@ -79,7 +86,7 @@ class MusicEngine {
     return () => {
       el.pause();
       src.disconnect();
-      URL.revokeObjectURL(el.src);
+      if (!opts.url) URL.revokeObjectURL(el.src);
       this.audioEl = null;
     };
   }

@@ -1058,3 +1058,56 @@ button {
   .menu.open .menu-mail { opacity: 1; transition-delay: 0.5s; }
   .foot-bar { bottom: 24px; } /* no floating bar to clear any more */
 }
+
+/* ============================================================ main-page music pill ==== */
+.pmeta.bc { display: none; } /* the pill sits there now */
+.pill {
+  --pill-bg: #fff; --pill-ink: #111; --pill-line: rgba(0, 0, 0, 0.1); --pill-soft: rgba(0, 0, 0, 0.5);
+  position: fixed; left: 50%; bottom: 22px; z-index: 12; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 7px; max-width: calc(100vw - 24px);
+  border-radius: 999px; background: color-mix(in srgb, var(--pill-bg) 88%, transparent); color: var(--pill-ink);
+  border: 1px solid var(--pill-line); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 14px 40px rgba(0, 0, 0, 0.12);
+  font-family: var(--disp);
+  opacity: 0; transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.9, 0.2, 1), background 0.4s, color 0.4s, border-color 0.4s;
+}
+.app.hero.ready .pill { opacity: 1; }
+.app.studio .pill { opacity: 0; pointer-events: none; transform: translate(-50%, 20px); }
+.app.hero[data-dark='1'] .pill { --pill-bg: #141414; --pill-ink: #fff; --pill-line: rgba(255, 255, 255, 0.14); --pill-soft: rgba(255, 255, 255, 0.55); }
+.pill button { display: grid; place-items: center; padding: 0; border: 0; cursor: pointer; color: inherit; background: none; }
+.pill-play { width: 38px; height: 38px; border-radius: 50%; background: var(--pill-ink) !important; color: var(--pill-bg) !important; flex: none; transition: transform 0.15s; }
+.pill-play:active { transform: scale(0.92); }
+.pill-eq { display: flex; align-items: center; gap: 2.5px; height: 18px; flex: none; }
+.pill-eq i { display: block; width: 3px; height: 18px; border-radius: 2px; background: currentColor; transform: scaleY(0.18); transform-origin: 50% 50%; }
+.pill-art { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex: none; }
+.pill-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; width: 190px; }
+.pill-txt b { font: 600 13px/1.1 var(--disp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill-txt small { font: 400 11.5px/1.1 var(--disp); color: var(--pill-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill-btn { width: 34px; height: 34px; border-radius: 50%; flex: none; transition: background 0.2s; }
+.pill-btn:hover { background: var(--pill-line) !important; }
+.pill-sep { width: 1px; height: 22px; background: var(--pill-line); flex: none; }
+.pill-sp { color: var(--pill-soft) !important; }
+.pill-sp:hover, .pill-sp.on { color: #1ed760 !important; }
+@media (max-width: 720px) {
+  .pill { bottom: 14px; height: 48px; gap: 8px; }
+  .pill-txt { width: 132px; }
+  .pill-txt small { display: none; }
+  .pill-play { width: 34px; height: 34px; }
+  .pmeta.bl, .pmeta.br { bottom: 84px; }
+  .foot-bar { bottom: 80px; } /* above the pill */
+}
+
+/* pill folds into the logo and sinks away while scrolling down, comes back up and unfolds going up */
+.pill { overflow: hidden; max-width: min(460px, calc(100vw - 24px)); }
+.pill > :not(.pill-logo) { transition: opacity 0.25s ease 0.6s; }
+.pill-logo { position: absolute; top: 0; bottom: 0; left: 50%; width: 50px; margin-left: -25px; display: grid; place-items: center; color: #1ed760; opacity: 0; pointer-events: none; transition: opacity 0.25s ease 0.45s; }
+.app.hero.ready .pill {
+  transition: opacity 0.6s ease, max-width 0.5s cubic-bezier(0.6, 0, 0.2, 1) 0.4s, padding 0.5s ease 0.4s, transform 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) 0s, background 0.4s, color 0.4s, border-color 0.4s;
+}
+.app.hero.ready .pill.away {
+  max-width: 52px; padding: 0; transform: translate(-50%, calc(100% + 40px));
+  transition: opacity 0.6s ease, max-width 0.45s cubic-bezier(0.6, 0, 0.2, 1) 0s, padding 0.45s ease 0s, transform 0.5s cubic-bezier(0.6, 0, 0.8, 0.4) 0.45s, background 0.4s, color 0.4s, border-color 0.4s;
+}
+.pill.away > :not(.pill-logo) { opacity: 0; transition: opacity 0.15s ease 0s; }
+.pill.away .pill-logo { opacity: 1; transition: opacity 0.25s ease 0.15s; }
+@media (max-width: 720px) { .app.hero.ready .pill.away { max-width: 48px; } }

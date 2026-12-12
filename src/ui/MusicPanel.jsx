@@ -85,18 +85,19 @@ export default function MusicPanel({ onLive }) {
     else sp.watchNowPlaying(setNow); // show what the Spotify app is playing
   }, [logged, playOn]);
 
-  // came back to the site after using the mic before: start listening on the first click/key
-  // (permission is already granted, the click is only needed to wake up Web Audio)
+  // the mic is on by default: on the first click / tap / key he starts listening to whatever is
+  // playing around you (browsers only allow it after a click). Turning Listen off is remembered.
+  // Waits a moment so a click that starts other music (the play pill, a move) wins.
   useEffect(() => {
-    if (localStorage.getItem('music_listen') !== 'mic') return;
-    const go = () => { if (!music.kind) music.start('mic', { label: 'Listening' }); };
-    window.addEventListener('pointerdown', go, { once: true });
+    if (localStorage.getItem('music_listen') === 'off') return;
+    const go = () => setTimeout(() => { if (!music.kind && !music.busy) music.start('mic', { label: 'Listening' }); }, 120);
+    window.addEventListener('click', go, { once: true });
     window.addEventListener('keydown', go, { once: true });
-    return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go); };
+    return () => { window.removeEventListener('click', go); window.removeEventListener('keydown', go); };
   }, []);
 
   const listen = async () => {
-    if (m.kind === 'mic') { m.stop(); localStorage.removeItem('music_listen'); return; }
+    if (m.kind === 'mic') { m.stop(); localStorage.setItem('music_listen', 'off'); return; }
     if (await m.start('mic', { label: 'Listening' })) localStorage.setItem('music_listen', 'mic');
   };
 

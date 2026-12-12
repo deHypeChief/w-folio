@@ -357,14 +357,39 @@ export const getTarget = () => target;
 // (also covers songs started from the Spotify app itself). These throw; the UI decides.
 const viaSdk = () => !!(target?.local && player);
 const remote = (path, method) => api(path + (target?.id ? `?device_id=${target.id}` : ''), { method });
+// "No active device": nothing is playing anywhere right now. Wake a device up and hand the
+// user's last song to it – this page's own player when it can play here, else their Spotify app.
+async function wakeDevice() {
+  let dev = null, local = false;
+  if (getPlayOn() === 'page') {
+    try { dev = await connectPlayer(); local = true; } catch { /* fall back to the app */ }
+  }
+  if (!dev) {
+    const d = await pickAppDevice();
+    if (!d) throw new Error('Spotify isn\'t open anywhere — open Spotify on your PC or phone, then press play again.');
+    dev = d.id;
+    target = { id: d.id, name: d.name, local: false };
+  } else target = { id: dev, name: 'this page', local: true };
+  await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [dev], play: true }) });
+  if (!local) startPolling();
+  return target;
+}
+const noDevice = (e) => e?.status === 404 || /no active device/i.test(e?.message || '');
+
 export async function togglePlay() {
   if (viaSdk()) return player.togglePlay();
   const j = await api('/me/player').catch(() => null);
-  if (!j?.item) throw new Error('Nothing is loaded in Spotify — pick a song first.');
-  await remote(j.is_playing ? '/me/player/pause' : '/me/player/play', 'PUT');
+  if (!j?.device || !j?.item) return wakeDevice(); // idle: resume the last song on a device
+  try { await remote(j.is_playing ? '/me/player/pause' : '/me/player/play', 'PUT'); }
+  catch (e) { if (noDevice(e)) await wakeDevice(); else throw e; }
 }
-export const nextTrack = () => (viaSdk() ? player.nextTrack() : remote('/me/player/next', 'POST'));
-export const prevTrack = () => (viaSdk() ? player.previousTrack() : remote('/me/player/previous', 'POST'));
+async function skip(path, sdk) {
+  if (viaSdk()) return sdk();
+  try { await remote(path, 'POST'); }
+  catch (e) { if (!noDevice(e)) throw e; await wakeDevice(); await remote(path, 'POST'); }
+}
+export const nextTrack = () => skip('/me/player/next', () => player.nextTrack());
+export const prevTrack = () => skip('/me/player/previous', () => player.previousTrack());
 export const hasPlayer = () => !!deviceId;
 export function disconnectPlayer() {
   clearInterval(poll);
