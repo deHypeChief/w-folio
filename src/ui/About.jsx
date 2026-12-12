@@ -7,16 +7,16 @@ import Footer from './Footer.jsx';
 
 const EMAIL = 'dev.hype7@gmail.com';
 const STATEMENT =
-  'dehypechief® — a creative developer working at the intersection of design, motion and code. Building playful 3D web experiences that move people.';
+  'dehypechief®, a creative developer working at the intersection of design, motion and code. Building playful 3D web experiences that move people.';
 // Companies he has worked at / with. Add a logo by giving `logo` a path in /public,
 // e.g. { name: 'Acme', logo: '/logos/acme.svg' } – without one the name is shown as text.
+// `h` sets that logo's height in px (a two-line wordmark needs more than a one-line one).
 const COMPANIES = [
-  { name: 'Company One' },
-  { name: 'Company Two' },
-  { name: 'Company Three' },
-  { name: 'Company Four' },
-  { name: 'Company Five' },
+  { name: 'Vasera', logo: '/logos/vasera.svg', h: 30 },
+  { name: 'Founder Deals', logo: '/logos/founder-deals.png', h: 40 },
 ];
+// the marquee repeats a short list so one copy is always wider than the screen
+const LOOP = Array.from({ length: Math.ceil(8 / COMPANIES.length) }, () => COMPANIES).flat();
 
 // Scroll layer over the 3D scene: one empty screen (the hero), then the about section.
 // Scrolling drives scrollState.p (camera + creature read it) and --sp on the app root.
@@ -81,6 +81,13 @@ const About = forwardRef(function About({ appRef, onNav }, ref) {
           F.clear = cols ? cols.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
           if (appRef.current) appRef.current.dataset.foot = F.on ? '1' : '';
         }
+        // the white Work section covers the whole screen: no 3D shows, so the render loop can rest
+        const wkr = el.querySelector('#work')?.getBoundingClientRect();
+        const hidden = !!wkr && wkr.top <= 0 && wkr.bottom >= h;
+        if (hidden !== scrollState.hidden) {
+          scrollState.hidden = hidden;
+          dispatchEvent(new CustomEvent('scene-hidden', { detail: hidden }));
+        }
         // photo: opens from a small rounded square to the full frame as it comes up the screen
         const fig = sec.querySelector('.intro-fig');
         if (fig) {
@@ -116,9 +123,9 @@ const About = forwardRef(function About({ appRef, onNav }, ref) {
             <div className="marquee-track">
               {[0, 1].map((copy) => (
                 <ul key={copy} aria-hidden={copy === 1}>
-                  {COMPANIES.map((c) => (
-                    <li key={c.name}>
-                      {c.logo ? <img src={c.logo} alt={copy ? '' : c.name} /> : c.name}
+                  {LOOP.map((c, i) => (
+                    <li key={i} aria-hidden={i >= COMPANIES.length || undefined}>
+                      {c.logo ? <img src={c.logo} alt={copy || i >= COMPANIES.length ? '' : c.name} style={c.h ? { height: c.h } : undefined} /> : c.name}
                       <span className="sep" aria-hidden="true">✦</span>
                     </li>
                   ))}

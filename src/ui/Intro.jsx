@@ -8,12 +8,12 @@ import { SocialIcons } from './socials.jsx';
 // The photo is public/david.jpg (cropped to the frame, kept on the face).
 const NAME = ['David', 'Okoye'];
 const PHOTO = '/david.jpg';
-const ROLE = 'Software developer — Full stack & UI/UX designer';
+const ROLE = 'Software developer · Full stack & UI/UX designer';
 // Placeholder copy – replace with your own story.
 const STORY = [
-  'David Okoye has spent the last few years designing and building digital products end to end — from the first sketch to the last line of production code.',
+  'David Okoye has spent the last few years designing and building digital products end to end, from the first sketch to the last line of production code.',
   'He works across the whole stack: interfaces that feel fast and considered, APIs and data that hold up under real use, and the design systems that keep it all consistent as a product grows.',
-  'What ties it together is a care for how things feel. Motion, timing and small details are not decoration to him; they are how people understand what a product is doing — and why this site has a dancer on it.',
+  'What ties it together is a care for how things feel. Motion, timing and small details are not decoration to him; they are how people understand what a product is doing. It is also why this site has a dancer on it.',
 ];
 
 function Reveal({ children, className = '', as: Tag = 'p' }) {

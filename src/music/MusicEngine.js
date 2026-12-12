@@ -190,7 +190,7 @@ async function startCapture(ctx, an, opts, onEnded) {
   stream.getVideoTracks().forEach((t) => t.stop());
   if (!audio.length) {
     stream.getTracks().forEach((t) => t.stop());
-    throw new Error('No audio was shared — pick a tab (or "Entire screen") and tick "Share audio".');
+    throw new Error('No audio was shared. Pick a tab (or "Entire screen") and tick "Share audio".');
   }
   audio[0].addEventListener('ended', onEnded);
   return startStream(ctx, an, new MediaStream(audio));

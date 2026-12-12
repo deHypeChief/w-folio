@@ -68,7 +68,7 @@ export default function Nav({ view, onNav, go = true }) {
         className={'logo-mark' + (wave ? ' wave' : '')}
         onMouseEnter={hop}
         onClick={() => onNav('home')}
-        aria-label={`${NAME} – home`}
+        aria-label={`${NAME} home`}
       >
         {NAME.split('').map((c, i) => (
           <span key={i} style={{ '--i': i }}>{c}</span>

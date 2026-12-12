@@ -60,7 +60,7 @@ export default function Footer({ onNav }) {
       <button className="foot-peek" aria-label="Poke the dancer" onClick={() => dispatchEvent(new Event('dancer-poke'))} />
       {/* along the very bottom of the page, over his peek */}
       <div className="foot-bar">
-        <span>© {new Date().getFullYear()} dehypechief® — David Okoye</span>
+        <span>© {new Date().getFullYear()} dehypechief® · David Okoye</span>
         <button onClick={toTop}>Back to top ↑</button>
       </div>
     </footer>

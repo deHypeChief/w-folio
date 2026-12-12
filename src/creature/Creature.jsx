@@ -12,6 +12,7 @@ import { Debris } from './debris';
 import { BoneDynamics } from './dynamics';
 import { Acts } from './acts.js';
 import { makeHat, isChristmas } from './hat.js';
+import { QUALITY } from '../perf.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -59,7 +60,7 @@ function fitHat(hat, look) {
 export default function Creature({ preset, detail, move, style = 'mix', gaze = 0.5, entrance = null, bpm, energy, burstKey, shakeKey, onStatus }) {
   const rig = useMemo(() => createRig(), []);
   // December: a fluffy Santa hat on his head (hat.js)
-  const hat = useMemo(() => (isChristmas() ? makeHat() : null), []);
+  const hat = useMemo(() => (isChristmas() ? makeHat(Math.sqrt(QUALITY.detail)) : null), []);
   useEffect(() => {
     if (!hat) return;
     const head = rig.bones.find((b) => b.name === 'head');

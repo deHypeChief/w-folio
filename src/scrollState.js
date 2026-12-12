@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // p:     0 = top (hero), 1 = scrolled one screen down (about) – he peeks from below
 // stage: 0 → 1 as the intro section scrolls in – he rises back up, full body, dancing
 // grow:  0 → 1 over the first part of the intro read – the band gets taller (more top padding)
-export const scrollState = { p: 0, topY: 0, smooth: 0, stage: 0, stageSmooth: 0, grow: 0, growSmooth: 0.6, bandTop: 2, ledgeY: 1.15,
+export const scrollState = { p: 0, topY: 0, hidden: false, smooth: 0, stage: 0, stageSmooth: 0, grow: 0, growSmooth: 0.6, bandTop: 2, ledgeY: 1.15,
   win: { on: false, x: 0, y: 0, w: 1, h: 1, W: 1, H: 1 },
   foot: { on: false, f: 0, dy: 0, clear: 0 },
   // the selfie act (acts.js): w = how much the shot is his handheld camera

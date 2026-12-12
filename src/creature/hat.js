@@ -170,7 +170,7 @@ function hatFur(count, sample, o, clip, time) {
   g.setAttribute('aColA', I(ca, 3)); g.setAttribute('aColB', I(cb, 3));
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide, clippingPlanes: clip });
   const U = {
-    uTime: time, uLen: { value: o.len }, uWidth: { value: o.width }, uCurl: { value: o.curl }, uCurlFreq: { value: o.curlFreq },
+    uTime: time, uLen: { value: o.len }, uWidth: { value: o.width * (o.thick || 1) }, uCurl: { value: o.curl }, uCurlFreq: { value: o.curlFreq },
     uGrav: { value: o.gravity }, uWig: { value: o.wiggle ?? 0.8 }, uRootDark: { value: o.rootDark ?? 0.62 }, uRim: { value: o.rim ?? 0.35 },
     ...(o.surface ? { uPosTex: { value: o.surface.pos }, uNrmTex: { value: o.surface.nrm } } : {}),
   };
@@ -192,7 +192,12 @@ function hatFur(count, sample, o, clip, time) {
   return mesh;
 }
 
-export function makeHat() {
+// k: share of the full strand count this device can afford (1 = desktop, ~0.3 = phone);
+// fewer strands come out a little thicker so the hat still reads just as furry
+export function makeHat(k = 1) {
+  k = Math.min(1, Math.max(0.2, k));
+  const n = (c) => Math.round(c * k);
+  const thick = 1 / Math.sqrt(k);
   const clip = [LEDGE_CLIP];
   const fibre = fibreTex();
   const white = new THREE.MeshPhysicalMaterial({ color: '#fbfaf6', roughness: 1, sheen: 1, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.35, bumpMap: fibre, bumpScale: 1.4, clippingPlanes: clip });
@@ -210,7 +215,7 @@ export function makeHat() {
   // Its rest shape: straight up for the stiff bit that sits on his head, then it folds over and
   // hangs down the side, the pompom just below the brim.
   const R = 0.3, RT = 0.18, LH = 0.22, LEN = 1.0, LT = LH + LEN;
-  const SEG = 48, RAD = 40, ds = LT / SEG;
+  const SEG = k < 0.6 ? 32 : 48, RAD = k < 0.6 ? 26 : 40, ds = LT / SEG; // cloth rebuilt every frame: lighter on phones
   const theta = (s) => (s <= LH ? 0 : 2.75 * Math.pow(Math.min(1, (s - LH) / LEN / 0.55), 1.1));
   const REST = [new THREE.Vector3()];
   for (let i = 1; i <= SEG; i++) {
@@ -290,12 +295,12 @@ export function makeHat() {
   const rows = [];
   for (let i = 0; i < SEG; i++) { const sA = (i + 0.5) * ds; if (sA > 0.07 && sA < LT - 0.06) rows.push([i, radius(sA)]); }
   const rsum = rows.reduce((t, r) => t + r[1], 0);
-  g.add(hatFur(16000, () => {
+  g.add(hatFur(n(16000), () => {
     let x = Math.random() * rsum, row = rows[0];
     for (const r of rows) { x -= r[1]; if (x <= 0) { row = r; break; } }
     return [new THREE.Vector3(), new THREE.Vector3(0, 1, 0), [Math.random() * RAD, row[0] + Math.random()]];
   }, {
-    surface: { pos: posTex, nrm: nrmTex }, len: 0.04, width: 0.007, curl: 0.2, curlFreq: 5, gravity: 0.3, lean: 0.7, clump: 30,
+    surface: { pos: posTex, nrm: nrmTex }, len: 0.04, width: 0.007, thick, curl: 0.2, curlFreq: 5, gravity: 0.3, lean: 0.7, clump: 30,
     rootDark: 0.5, rim: 0.3, palette: ['#b3101b', '#c81d29', '#a00c17', '#bd1622'], tip: '#ff6a70', tipMix: 0.25, wiggle: 0.6,
   }, clip, furTime));
 
@@ -303,19 +308,19 @@ export function makeHat() {
   const pom = new THREE.Mesh(fluff(new THREE.IcosahedronGeometry(0.095, 5), 0.035, 18), white);
   pom.position.copy(REST[SEG]);
   g.add(pom);
-  pom.add(hatFur(2600, () => {
+  pom.add(hatFur(n(2600), () => {
     const n = new THREE.Vector3().randomDirection();
     return [n.clone().multiplyScalar(0.1), n];
-  }, { len: 0.085, width: 0.009, curl: 0.3, curlFreq: 6, gravity: 0.35, lean: 0.8, clump: 26 }, clip, furTime));
+  }, { len: 0.085, width: 0.009, thick, curl: 0.3, curlFreq: 6, gravity: 0.35, lean: 0.8, clump: 26 }, clip, furTime));
   // the fur brim
   const brimGeo = fluff(new THREE.TorusGeometry(R, 0.075, 28, 96).rotateX(Math.PI / 2), 0.04, 14);
   g.add(new THREE.Mesh(brimGeo, white));
   const TR = 0.075 + 0.025;
-  g.add(hatFur(9000, () => {
+  g.add(hatFur(n(9000), () => {
     const u = Math.random() * Math.PI * 2, v = -0.7 * Math.PI + Math.random() * Math.PI * 1.5; // not into his head
     const n = new THREE.Vector3(Math.cos(v) * Math.cos(u), Math.sin(v), Math.cos(v) * Math.sin(u));
     return [new THREE.Vector3(Math.cos(u) * R, 0, Math.sin(u) * R).addScaledVector(n, TR), n];
-  }, { len: 0.1, width: 0.01, curl: 0.25, curlFreq: 5, gravity: 0.4, lean: 0.9, clump: 20 }, clip, furTime));
+  }, { len: 0.1, width: 0.01, thick, curl: 0.25, curlFreq: 5, gravity: 0.4, lean: 0.9, clump: 20 }, clip, furTime));
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = !o.userData.noShadow; o.raycast = () => {}; o.frustumCulled = false; } });
 

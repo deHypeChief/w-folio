@@ -118,7 +118,7 @@ export default function MusicPill({ onNav, flash }) {
     setSpot(false);
     localStorage.removeItem('music_listen');
     const ok = music.kind === 'mic' || (await music.start('mic', { label: 'Listening' }));
-    if (ok) { setMicMode(true); flash?.('Listening – play music near you and he dances to it'); }
+    if (ok) { setMicMode(true); flash?.('Listening. Play music near you and he dances to it'); }
     else flash?.('Allow the microphone so he can hear your music');
   };
   const playing = own && !music.paused;
@@ -131,7 +131,7 @@ export default function MusicPill({ onNav, flash }) {
     const t = TRACKS[k];
     setIdx(k);
     return music.start('file', { url: t.src, label: t.title, onEnded: () => startOwn(k + 1) }).then((ok) => {
-      if (!ok) flash?.("That track couldn't play – check its file in public/music");
+      if (!ok) flash?.("That track couldn't play. Check its file in public/music");
     });
   };
 
@@ -150,7 +150,7 @@ export default function MusicPill({ onNav, flash }) {
     const p = await findPreview(t.title, t.artist);
     if (!p?.preview) {
       if (tries < list.length - 1) return playSong(k + 1, tries + 1);
-      flash?.('No previews for these songs – open them in Spotify');
+      flash?.('No previews for these songs. Open them in Spotify');
       return;
     }
     music.start('file', { url: p.preview, label: t.title, fade: { in: 1.2, out: 4 }, onEnded: () => playSong(k + 1) });

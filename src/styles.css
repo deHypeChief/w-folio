@@ -619,8 +619,8 @@ button {
 .clients li { display: flex; align-items: center; font: 800 22px/1 var(--disp); letter-spacing: -0.02em; color: rgba(17, 17, 17, 0.6); white-space: nowrap; transition: color 0.2s; }
 .clients .sep { margin: 0 34px; font-size: 12px; color: rgba(17, 17, 17, 0.3); }
 .clients li:hover { color: #111; }
-.clients img { display: block; height: 26px; width: auto; opacity: 0.65; filter: grayscale(1); transition: opacity 0.2s; }
-.clients li:hover img { opacity: 1; }
+.clients img { display: block; height: 26px; width: auto; opacity: 0.6; filter: grayscale(1) brightness(0); transition: opacity 0.3s, filter 0.3s; } /* logos in plain black, like the rest of the UI */
+.clients li:hover img { opacity: 1; filter: none; } /* its real colours on hover */
 
 /* reveal: everything rises in, word by word, when the section scrolls in (and resets when it leaves) */
 .about-tag, .about-text .w, .chat, .clients-tag, .marquee {
@@ -744,6 +744,8 @@ button {
 .work-info ul li { padding: 5px 10px; border: 1px solid rgba(17, 17, 17, 0.14); border-radius: 999px; font: 500 12px/1 var(--disp); color: rgba(17, 17, 17, 0.7); }
 
 .work-main { display: flex; flex-direction: column; gap: 180px; }
+.work-link { display: inline-block; margin: 0 0 16px calc(0.82em + 26px); font: 500 14px/1 var(--disp); color: #111; text-decoration: underline; text-underline-offset: 4px; }
+.work-intro .work-link { margin: 16px 0 0; }
 .work-intro { display: none; }
 .work-intro .work-num { margin: 0 0 14px; font-size: 13px; color: rgba(17, 17, 17, 0.45); }
 .work-intro h3 { margin: 0; font: 600 34px/1.05 var(--disp); letter-spacing: -0.04em; }
@@ -753,14 +755,15 @@ button {
 /* masonry: images keep their own shape; each goes in the shortest column (see Work.jsx) */
 .work-group { display: flex; gap: 24px; align-items: stretch; scroll-margin-top: 120px; }
 .work-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 56px; }
-/* last image of each column grows so both columns finish level */
-.work-col > .shot:last-child { flex: 1 0 auto; display: flex; flex-direction: column; }
-.work-col > .shot:last-child .shot-img { flex: 1 0 auto; }
+/* every image keeps its own shape (screenshots are never cropped); columns are balanced in Work.jsx */
 .shot { margin: 0; }
 .shot-img { border-radius: 6px; overflow: hidden; background: #f1f1f1; clip-path: inset(5% 5% round 12px); transform: translateY(40px); opacity: 0;
   transition: clip-path 1.1s cubic-bezier(0.2, 0.9, 0.2, 1), transform 1.1s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.6s ease; }
 .shot.on .shot-img { clip-path: inset(0 round 6px); transform: none; opacity: 1; }
 .shot-img img { width: 100%; height: 100%; object-fit: cover; display: block; } /* box takes the image's own ratio */
+.shot-img.framed { position: relative; background: #0b0b0f; }
+/* the phone screen sits whole inside the panel, whatever size the panel ends up */
+.shot-img.framed img { position: absolute; inset: 7% 0; margin: auto; width: auto; height: auto; max-width: 86%; max-height: 86%; object-fit: contain; border-radius: 18px; box-shadow: 0 0 0 6px #1d1d22; }
 .shot-ph { width: 100%; height: 100%; display: block; }
 .shot-ph { display: grid; place-items: center; background: radial-gradient(80% 90% at 25% 20%, #e9e9e9, transparent 60%), radial-gradient(70% 80% at 85% 90%, #cfcfcf, transparent 60%), #dedede; }
 .shot-ph[data-n='1'], .shot-ph[data-n='4'] { background: radial-gradient(80% 90% at 75% 20%, #3a3a3a, transparent 60%), #1a1a1a; color: #fff; }
@@ -1150,3 +1153,16 @@ button {
 
 /* the selfie act's photo flash (driven from App.jsx CameraRig) */
 .shutter { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
+
+/* ============================================================ phones: lighter ==== */
+/* A backdrop blur re-blurs whatever is behind it every frame, and here that is the moving 3D
+   scene; on a phone GPU that costs as much as the dancer. Glass turns into plain, near-solid
+   panels, and the full-screen lens blur and animated film grain are dropped. */
+@media (pointer: coarse) {
+  *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .app { --glass: rgba(255, 255, 255, 0.9); }
+  .app.dark { --glass: rgba(20, 22, 28, 0.9); }
+  .pill { background: var(--pill-bg); }
+  .foot-bar { background: rgba(0, 0, 0, 0.88); }
+  .fx-focus, .fx-grain { display: none; }
+}

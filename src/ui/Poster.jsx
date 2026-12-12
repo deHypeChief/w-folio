@@ -11,7 +11,7 @@ export default function Poster({ onPlay }) {
       <div className="fx-grain" aria-hidden="true" />
 
       <div className="pmeta tl">
-        <span>Software developer —</span>
+        <span>Software developer ·</span>
         <strong>Full stack &amp; UI/UX designer</strong>
       </div>
       <div className="pmeta tr">

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 // Tech stack + numbers. Left: a small tag. Right: a statement, a short line, the stack,
 // then six stats that count up when they come into view.
 // All numbers and copy below are placeholders – replace with your own.
-const STATEMENT = "Whether it's a web app, an API or a whole product — I design it and build it, end to end.";
+const STATEMENT = "Whether it's a web app, an API or a whole product, I design it and build it, end to end.";
 const LINE =
   'React, Next.js and TypeScript on the front; Node, PostgreSQL and MongoDB behind it; Figma before any of it. Picked for the job, not the hype.';
 const STACK = ['React', 'Next.js', 'TypeScript', 'Three.js', 'Node.js', 'Express', 'PostgreSQL', 'MongoDB', 'Tailwind CSS', 'Figma', 'Docker', 'Git'];

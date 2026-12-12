@@ -128,7 +128,7 @@ export async function accessToken() {
     const j = await res.json();
     if (!res.ok) {
       localStorage.removeItem(LS.tok);
-      throw new Error('Spotify session expired — connect again.');
+      throw new Error('Spotify session expired. Connect again.');
     }
     return saveToken(j, t);
   })().finally(() => { refreshing = null; });
@@ -238,7 +238,7 @@ export function connectPlayer(onState, onError) {
       player.addListener('ready', ({ device_id }) => { deviceId = device_id; resolve(device_id); });
       player.addListener('not_ready', () => { deviceId = null; });
       player.addListener('initialization_error', ({ message }) => reject(new Error('Spotify player: ' + message + ' (this browser may not support protected playback).')));
-      player.addListener('authentication_error', ({ message }) => reject(new Error('Spotify auth: ' + message + ' — log out and connect again.')));
+      player.addListener('authentication_error', ({ message }) => reject(new Error('Spotify auth: ' + message + '. Log out and connect again.')));
       player.addListener('account_error', () => reject(new Error('Playing inside the page needs Spotify Premium.')));
     });
     player.addListener('playback_error', ({ message }) => errCb(message));
@@ -316,7 +316,7 @@ export async function play({ uri, contextUri, list, on = getPlayOn() }) {
   if (contextUri) body.unshift({ context_uri: contextUri, offset: { uri } });
   if (on === 'app') {
     const d = await pickAppDevice();
-    if (!d) throw new Error('Spotify app not found — open Spotify on your PC (or phone), then click the song again.');
+    if (!d) throw new Error('Spotify app not found. Open Spotify on your PC (or phone), then click the song again.');
     return playOn(d, body);
   }
   player?.activateElement?.(); // autoplay unlock, must run synchronously inside the click
@@ -343,7 +343,7 @@ export async function play({ uri, contextUri, list, on = getPlayOn() }) {
   }
   // fallback: another of the user's Spotify devices
   const d = await pickAppDevice();
-  if (!d) throw new Error(localErr.message + ' Open the Spotify app on this computer (or phone) and try again — it will play there.');
+  if (!d) throw new Error(localErr.message + ' Open the Spotify app on this computer (or phone) and try again. It will play there.');
   return playOn(d, body, localErr.message);
 }
 
@@ -367,7 +367,7 @@ async function wakeDevice() {
   }
   if (!dev) {
     const d = await pickAppDevice();
-    if (!d) throw new Error('Spotify isn\'t open anywhere — open Spotify on your PC or phone, then press play again.');
+    if (!d) throw new Error('Spotify isn\'t open anywhere. Open Spotify on your PC or phone, then press play again.');
     dev = d.id;
     target = { id: d.id, name: d.name, local: false };
   } else target = { id: dev, name: 'this page', local: true };

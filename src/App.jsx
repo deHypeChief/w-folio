@@ -15,6 +15,7 @@ import Poster, { Sky } from './ui/Poster.jsx';
 import { TickerWorld } from './ui/Ticker.jsx';
 import About from './ui/About.jsx';
 import { scrollState, LEDGE_Z, LEDGE_CLIP } from './scrollState.js';
+import { TIER, QUALITY, MIN_DPR, LAST_DPR } from './perf.js';
 const _top = new THREE.Vector3();
 import { JUMP_IDS, JUMPS } from './creature/entrance.js';
 let jumpN = Math.floor(Math.random() * JUMP_IDS.length);
@@ -24,51 +25,54 @@ const nextJump = () => Q.get('jump') || JUMP_IDS[jumpN++ % JUMP_IDS.length];
 const Q = new URLSearchParams(location.search);
 const DBG = { dpr: Q.get('dpr') ? Number(Q.get('dpr')) : null, shadow: Q.get('shadow') !== '0', aa: Q.get('aa') !== '0' };
 
-// Rough GPU tier: 0 software, 1 integrated/mobile, 2 discrete/Apple silicon.
-function detectTier() {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    if (!gl) return 0;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    if (/swiftshader|llvmpipe|software|basic render/.test(r)) return 0;
-    if (/(intel|uhd|iris|mali|adreno|powervr|apple gpu|vivante)/.test(r) && !/\barc\b/.test(r)) return 1;
-    return 2;
-  } catch {
-    return 1;
-  }
-}
-const TIER = detectTier();
-const MAX_DPR = Math.min(window.devicePixelRatio || 1, TIER >= 2 ? 2 : 1.5);
-// never render below the screen's own pixels unless the machine really can't keep up
-const MIN_DPR = Math.min(1, MAX_DPR);
+const MAX_DPR = QUALITY.maxDpr;
 
-// Dynamic resolution: drops DPR when frames are slow, raises it again when there's headroom.
-function AdaptiveQuality({ onDpr, onLow }) {
-  const s = useRef({ dpr: MAX_DPR, acc: 0, frames: 0, low: 0, slow: 0, t0: performance.now() });
+// Auto quality, checked every second once things have settled.
+// Slow: first drop resolution, but only down to the screen's own pixels (still sharp), then
+// thin the fur (fewer strands, a rebuild), and only below 1x when even that is not enough.
+// Smooth again: resolution climbs back up. Strands are never added back (a rebuild hitches).
+function AdaptiveQuality({ onDpr, onLow, canThin }) {
+  const s = useRef({ dpr: MAX_DPR, acc: 0, frames: 0, slow: 0, t0: performance.now() });
   useFrame((_, dt) => {
     const st = s.current;
-    if (dt > 0.25) return; // tab hidden / throttled
-    if (performance.now() - st.t0 < 5000) return; // ignore the load / fur build-in hitches
+    if (dt > 0.25) { st.acc = 0; st.frames = 0; return; } // tab hidden / throttled / resumed
+    if (performance.now() - st.t0 < 5000) return; // ignore the load / fur build-in / a rebuild
     st.acc += dt;
     st.frames++;
     if (st.acc < 1) return;
     const fps = st.frames / st.acc;
     st.acc = 0;
     st.frames = 0;
+    st.slow = fps < 45 ? st.slow + 1 : 0;
     let next = st.dpr;
-    // only drop after 2 slow seconds in a row; drop gently, recover quickly
-    st.slow = fps < 42 ? st.slow + 1 : 0;
-    const floor = fps < 24 ? 0.5 : MIN_DPR;
-    if (st.slow >= 2) next = Math.max(floor, st.dpr * 0.88);
-    else if (fps > 55) next = Math.min(MAX_DPR, st.dpr * 1.15);
+    if (st.slow >= 2) {
+      st.slow = 0;
+      if (st.dpr > MIN_DPR + 0.01) next = Math.max(MIN_DPR, st.dpr * 0.85);
+      else if (canThin()) { onLow(); st.t0 = performance.now(); return; }
+      else if (fps < 28) next = Math.max(LAST_DPR, st.dpr * 0.92);
+    } else if (fps > 57) next = Math.min(MAX_DPR, st.dpr * 1.12);
     if (Math.abs(next - st.dpr) > 0.01) {
       st.dpr = next;
       onDpr(Math.round(next * 100) / 100);
     }
-    if (fps < 25 && st.dpr <= 0.52 && ++st.low === 3) onLow();
   });
+  return null;
+}
+
+// Stops the render loop while an opaque section (Work) covers the whole screen: nothing of
+// the 3D shows, so there is nothing to draw. About.jsx says when (a 'scene-hidden' event).
+function RenderGate() {
+  const setFrameloop = useThree((s) => s.setFrameloop);
+  useEffect(() => {
+    let t;
+    const on = (e) => {
+      clearTimeout(t);
+      if (e.detail) t = setTimeout(() => setFrameloop('never'), 120); // a last frame or two first
+      else setFrameloop('always');
+    };
+    addEventListener('scene-hidden', on);
+    return () => { removeEventListener('scene-hidden', on); clearTimeout(t); setFrameloop('always'); };
+  }, [setFrameloop]);
   return null;
 }
 
@@ -367,9 +371,12 @@ export default function App() {
   const [bpm, setBpm] = useState(116);
   const [liveBpm, setLiveBpm] = useState(0); // detected from music, 0 = none
   const [energy, setEnergy] = useState(1);
-  const [detail, setDetail] = useState(TIER >= 2 ? 1 : 0.6);
+  const [detail, setDetail] = useState(QUALITY.detail);
   const [dpr, setDpr] = useState(DBG.dpr ?? MAX_DPR);
-  const onLow = useCallback(() => setDetail((d) => Math.min(d, 0.6)), []);
+  const detailRef = useRef(QUALITY.detail);
+  detailRef.current = detail;
+  const canThin = useCallback(() => detailRef.current > QUALITY.minDetail + 0.01, []);
+  const onLow = useCallback(() => setDetail((d) => Math.max(QUALITY.minDetail, Math.round(d * 0.75 * 100) / 100)), []);
   // picking a move with nothing playing: start the demo beat so he has something to dance to,
   // and say where to bring your own music
   const toastT = useRef();
@@ -439,10 +446,10 @@ export default function App() {
       <Sky />
       <div className="shutter" aria-hidden="true" />
       <Canvas
-        shadows={DBG.shadow ? { type: THREE.PCFShadowMap } : false}
+        shadows={DBG.shadow && QUALITY.shadows ? { type: THREE.PCFShadowMap } : false}
         dpr={dpr}
         camera={{ position: [0, 3.4, 3.1], fov: FOV, near: 0.1, far: 60 }}
-        gl={{ antialias: DBG.aa, alpha: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: DBG.aa && QUALITY.aa, alpha: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           gl.localClippingEnabled = true; // particles clip at the intro band's edge
           gl.toneMapping = THREE.NeutralToneMapping;
@@ -455,7 +462,8 @@ export default function App() {
         {!go && <SceneReady onReady={startIntro} />}
         {view === 'hero' && <Band3D />}
         {view === 'hero' && <TickerWorld />}
-        {!DBG.dpr && <AdaptiveQuality onDpr={setDpr} onLow={onLow} />}
+        {!DBG.dpr && <AdaptiveQuality onDpr={setDpr} onLow={onLow} canThin={canThin} />}
+        <RenderGate />
         <hemisphereLight args={['#ffffff', '#6d6255', 0.55]} />
         <KeyLight />
         <directionalLight position={[-4, 2.5, -1]} intensity={0.55} color="#c4d4ff" />

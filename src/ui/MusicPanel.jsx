@@ -3,7 +3,7 @@ import { music } from '../music/MusicEngine.js';
 import * as sp from '../music/spotify.js';
 
 const SOURCES = [
-  { id: 'demo', label: 'Demo beat', title: 'Built-in synth groove – no permissions needed' },
+  { id: 'demo', label: 'Demo beat', title: 'Built-in synth groove, no permissions needed' },
   { id: 'file', label: 'Audio file', title: 'Play an mp3 / wav / m4a from your computer' },
   { id: 'capture', label: 'Tab audio', title: 'Share a browser tab (Spotify web, YouTube…) or your system audio' },
 ];
@@ -29,7 +29,7 @@ function BeatDot({ onLive }) {
         dot.current.style.transform = `scale(${1 + p * 0.9 + o.kick * 0.4})`;
         dot.current.style.opacity = o.active ? 0.45 + 0.55 * p : 0.25;
       }
-      const txt = !o.active ? '—' : o.bpm > 0 && o.conf > 0.05 ? Math.round(o.bpm) + ' BPM' : 'listening…';
+      const txt = !o.active ? '-' : o.bpm > 0 && o.conf > 0.05 ? Math.round(o.bpm) + ' BPM' : 'listening…';
       if (bpm.current && bpm.current.textContent !== txt) bpm.current.textContent = txt;
       const key = o.active && o.bpm > 0 ? String(Math.round(o.bpm)) : '';
       if (key !== lastSent) { lastSent = key; onLive?.(key ? Number(key) : 0); }
@@ -41,7 +41,7 @@ function BeatDot({ onLive }) {
   return (
     <span className="beat">
       <i ref={dot} />
-      <b ref={bpm}>—</b>
+      <b ref={bpm}>-</b>
     </span>
   );
 }
@@ -195,7 +195,7 @@ export default function MusicPanel({ onLive }) {
             </span>
             <span className="meta">
               <b>{m.kind === 'mic' ? 'Listening… tap to stop' : 'Listen to music'}</b>
-              <span>{m.kind === 'mic' ? 'Play anything near the mic' : 'Spotify on your PC, a speaker, a phone — anything'}</span>
+              <span>{m.kind === 'mic' ? 'Play anything near the mic' : 'Spotify on your PC, a speaker, a phone, anything'}</span>
             </span>
           </button>
           <div className="src">

@@ -7,44 +7,35 @@ import { useEffect, useRef, useState } from 'react';
 // `title` and `text` under an image are optional – leave them out for just the image.
 // Any aspect ratio works – each client's images are laid out masonry-style (like Pinterest),
 // each at its own natural shape. `ratio` only shapes the placeholder drawn while there is no src.
-// All names and copy below are placeholders.
+// `url` adds a "Visit site" link under the client's info.
+// `frame: true` shows a phone-sized shot whole, centred on a dark panel (never cropped).
 const WORK = [
   {
-    client: 'Company One',
-    info: 'Product design and full-stack build of a customer dashboard, from research to launch.',
-    meta: ['Full stack', 'UI/UX', '2025'],
+    client: 'Vasera',
+    url: 'https://vaserahq.com',
+    info: 'An education platform for schools, teachers, parents and students: results, attendance, fees and offline exams in one place.',
+    meta: ['EdTech', 'Web platform', 'Dashboard'],
     shots: [
-      { src: '', ratio: '16 / 10', title: 'Customer dashboard', text: 'A single view of accounts, usage and billing — designed in Figma, built in React and Node.' },
-      { src: '', ratio: '4 / 5', title: 'Mobile app', text: 'The same dashboard, reworked for one hand on a phone.' },
-      { src: '', ratio: '1 / 1' },
-      { src: '', ratio: '3 / 4', title: 'Onboarding', text: 'A guided first run that gets new teams set up in minutes.' },
+      { src: '/work/vasera-hero.webp', title: 'Get results that hit different', text: 'The landing page, with playful, tactile type that moves as you scroll.' },
+      { src: '/work/vasera-finance.webp', title: 'School finance', text: 'Fee groups, collection rates and who still owes, without a spreadsheet.' },
+      { src: '/work/vasera-results.webp', title: 'Results, by the weekend', text: 'Scores go in once and reach every parent when they are ready.' },
+      { src: '/work/vasera-cbt.webp', title: 'Vasera CBT', text: "Computer-based exams that run on a school's own network, with no internet needed." },
+      { src: '/work/vasera-goals.webp', title: "Everyone's goal looks different", text: 'One product, four audiences: schools, teachers, parents and students.' },
+      { src: '/work/vasera-schools.webp', title: 'For schools', text: 'Product pages for each audience, built on one design system.' },
     ],
   },
   {
-    client: 'Company Two',
-    info: 'Marketing site and 3D product showcase with real-time WebGL.',
-    meta: ['Frontend', 'Three.js', '2024'],
+    client: 'Founder Deals',
+    url: 'https://founder.deals',
+    info: 'A B2B social network and marketplace where founders across iGaming, tech, fintech and Web3 connect, post and make deals.',
+    meta: ['B2B marketplace', 'Social platform', 'Web app'],
     shots: [
-      { src: '', ratio: '16 / 9', title: 'Interactive product showcase', text: 'A product you can spin, open and configure in the browser.' },
-    ],
-  },
-  {
-    client: 'Company Three',
-    info: 'Mobile-first booking flow redesign that cut drop-off at checkout.',
-    meta: ['UI/UX', 'Prototyping', '2024'],
-    shots: [
-      { src: '', ratio: '3 / 4', title: 'Booking flow', text: 'Fewer steps, clearer pricing, and a calmer checkout.' },
-      { src: '', ratio: '4 / 3', title: 'Prototype & testing', text: 'Clickable prototypes tested with real users before a line of code.' },
-      { src: '', ratio: '1 / 1', title: 'Confirmation', text: 'Everything you booked, on one screen you can screenshot.' },
-    ],
-  },
-  {
-    client: 'Company Four',
-    info: 'APIs and admin tools for an internal operations platform.',
-    meta: ['Backend', 'PostgreSQL', '2023'],
-    shots: [
-      { src: '', ratio: '4 / 5', title: 'Operations console', text: 'Admin tooling over a typed REST API, built for speed on large tables.' },
-      { src: '', ratio: '16 / 10', title: 'Reports', text: 'Exports and charts the ops team runs every morning.' },
+      { src: '/work/fd-feed.webp', title: 'The feed', text: 'Updates, people to meet and featured listings on one screen.' },
+      { src: '/work/fd-marketplace.webp', title: 'Marketplace', text: 'Buy and sell digital businesses: startups, licences and platforms.' },
+      { src: '/work/fd-mobile.webp', frame: true, ratio: '4 / 5', title: 'On the phone', text: 'The whole marketplace, built for one hand.' },
+      { src: '/work/fd-communities.webp', title: 'Communities', text: 'Groups by sector and region to join the conversation.' },
+      { src: '/work/fd-events.webp', title: 'Events', text: 'Conferences and meetups across the industry.' },
+      { src: '/work/fd-jobs.webp', title: 'Jobs', text: 'Roles across the industry, filtered by region and type.' },
     ],
   },
 ];
@@ -54,9 +45,8 @@ const parseRatio = (r) => {
   return a > 0 && b > 0 ? a / b : 4 / 3;
 };
 
-// Masonry: images are split between the columns so the columns come out as level as possible,
-// and the last image in each column stretches (cropping a little) so both end on the same line –
-// no gaps. Real images report their own shape once loaded.
+// Masonry: images are split between the columns so the columns come out as level as possible.
+// Each keeps its own shape (nothing is cropped). Real images report their shape once loaded.
 function Group({ w, i, groupRef, start }) {
   const [cols, setCols] = useState(() => (matchMedia('(max-width: 1200px)').matches ? 1 : 2));
   const [ratios, setRatios] = useState({});
@@ -111,13 +101,13 @@ function Shot({ shot, client, n, ar, onRatio }) {
   }, []);
   return (
     <figure ref={ref} className={'shot' + (on ? ' on' : '')}>
-      <div className="shot-img" style={{ aspectRatio: String(ar) }}>
+      <div className={'shot-img' + (shot.frame ? ' framed' : '')} style={{ aspectRatio: String(ar) }}>
         {img ? (
           <img
             src={shot.src}
-            alt={`${client} — ${shot.title}`}
+            alt={shot.title ? `${client}: ${shot.title}` : client}
             loading="lazy"
-            onLoad={(e) => onRatio?.(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+            onLoad={(e) => !shot.frame && onRatio?.(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
             onError={() => setImg(false)}
           />
         ) : (
@@ -179,6 +169,7 @@ export default function Work() {
                   <div>
                     <p>{w.info}</p>
                     <ul>{w.meta.map((m) => <li key={m}>{m}</li>)}</ul>
+                    {w.url && <a className="work-link" href={w.url} target="_blank" rel="noreferrer">Visit site ↗</a>}
                   </div>
                 </div>
               </li>
@@ -198,6 +189,7 @@ export default function Work() {
                   <h3>{w.client}</h3>
                   <p className="work-intro-info">{w.info}</p>
                   <ul>{w.meta.map((m) => <li key={m}>{m}</li>)}</ul>
+                  {w.url && <a className="work-link" href={w.url} target="_blank" rel="noreferrer">Visit site ↗</a>}
                 </header>
                 <Group w={w} i={i} start={start} groupRef={(el) => (groups.current[i] = el)} />
               </div>
