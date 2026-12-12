@@ -138,10 +138,13 @@ export default function MusicPill({ onNav, flash }) {
       <button className="pill-btn" onClick={next} aria-label="Next track" title="Next">
         <svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 6v12l8.5-6z" fill="currentColor" /><rect x="16" y="6" width="2.4" height="12" rx="1" fill="currentColor" /></svg>
       </button>
+      {/* Spotify only when the site has a Client ID built in (or you are setting it up) */}
+      {(sp.getClientId() || import.meta.env.DEV) && <>
       <span className="pill-sep" />
       <button className={'pill-btn pill-sp' + (spot ? ' on' : '')} onClick={spotify} aria-label={spot ? 'Back to site music' : 'Spotify'} title={spot ? 'Back to site music' : sp.isLoggedIn() ? 'Play from your Spotify' : 'Connect Spotify'}>
         <svg viewBox="0 0 24 24" width="17" height="17"><circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7 9.4c3.4-1 7.2-.7 10 .9M7.6 12.4c2.8-.8 5.8-.5 8.2.8M8.2 15.2c2.2-.6 4.4-.4 6.3.6" fill="none" stroke="var(--pill-bg)" strokeWidth="1.6" strokeLinecap="round" /></svg>
       </button>
+      </>}
     </div>
   );
 }

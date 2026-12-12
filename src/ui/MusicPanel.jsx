@@ -53,6 +53,9 @@ export default function MusicPanel({ onLive }) {
 
   // ---- spotify state
   const [clientId, setCid] = useState(sp.getClientId());
+  // the Client ID setup is for you, the site owner (dev server or ?setup) – visitors only ever
+  // see "Connect Spotify", or no Spotify section at all if the site has no Client ID built in
+  const setup = import.meta.env.DEV || new URLSearchParams(location.search).has('setup');
   const [cidDraft, setCidDraft] = useState('');
   const [logged, setLogged] = useState(sp.isLoggedIn());
   const [user, setUser] = useState(null);
@@ -233,7 +236,7 @@ export default function MusicPanel({ onLive }) {
           )}
           {m.error && <div className="err">{m.error}</div>}
 
-          <div className="sp">
+          {(clientId || setup) && <div className="sp">
             <div className="sp-head">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                 <circle cx="12" cy="12" r="12" fill="#1ed760" />
@@ -244,7 +247,7 @@ export default function MusicPanel({ onLive }) {
               {logged && <button className="mini push" onClick={() => { sp.logout(); setLogged(false); setUser(null); setNow(null); }}>Log out</button>}
             </div>
 
-            {!clientId && (
+            {!clientId && setup && (
               <form className="cid" onSubmit={saveCid}>
                 <p className="dim">
                   Create an app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com</a> (Web API + Web Playback SDK), add the redirect URI <code>{sp.redirectUri()}</code>, then paste its Client ID:
@@ -259,7 +262,7 @@ export default function MusicPanel({ onLive }) {
             {clientId && !logged && (
               <div className="connect">
                 <button className="action primary sp-btn" onClick={() => sp.login().catch(fail)}>Connect Spotify</button>
-                <button className="mini" onClick={() => { localStorage.removeItem('spotify_client_id'); setCid(''); }}>Change Client ID</button>
+                {setup && !import.meta.env.VITE_SPOTIFY_CLIENT_ID && <button className="mini" onClick={() => { localStorage.removeItem('spotify_client_id'); setCid(''); }}>Change Client ID</button>}
               </div>
             )}
 
@@ -325,7 +328,8 @@ export default function MusicPanel({ onLive }) {
               </>
             )}
             {err && <div className="err">{err}</div>}
-          </div>
+          </div>}
+          {!(clientId || setup) && err && <div className="err">{err}</div>}
         </div>
       )}
     </div>

@@ -27,7 +27,8 @@ const SCOPES = [
 const LS = { id: 'spotify_client_id', tok: 'spotify_token', ver: 'spotify_verifier' };
 
 export const LOOPBACK = '127.0.0.1';
-export const redirectUri = () => `http://${LOOPBACK}:${location.port || 80}/`;
+const local = () => location.hostname === 'localhost' || location.hostname === LOOPBACK;
+export const redirectUri = () => (local() ? `http://${LOOPBACK}:${location.port || 80}/` : location.origin + '/');
 export const getClientId = () => import.meta.env.VITE_SPOTIFY_CLIENT_ID || localStorage.getItem(LS.id) || '';
 export const setClientId = (id) => localStorage.setItem(LS.id, id.trim());
 
@@ -55,7 +56,7 @@ export function logout() {
 
 export async function login() {
   // the verifier lives in localStorage, which is per-origin: do the whole dance on 127.0.0.1
-  if (location.hostname !== LOOPBACK) {
+  if (location.hostname === 'localhost') {
     location.href = redirectUri() + '?spotify=login';
     return;
   }
