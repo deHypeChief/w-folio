@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { KEYS, base, makePose } from './dance.js';
-import { LEDGE_CLIP } from '../scrollState.js';
+import { LEDGE_CLIP, scrollState } from '../scrollState.js';
+import { BONE_DEFS } from './skeleton';
+const HAND_R = BONE_DEFS.findIndex((b) => b.name === 'handR');
 
 // ---------------------------------------------------------------------------
 // Little "acts" on the landing page. After his intro he dances / breathes for a
@@ -9,6 +11,8 @@ import { LEDGE_CLIP } from '../scrollState.js';
 //   flip       backflip, lands, ta-da
 //   ball       a ball drops in, he dribbles (with a crossover) and shoots it off the top
 //   bike       walks off, rides back in on a bike, loops round the screen, hops off
+//   selfie     walks up to the camera, takes it, holds it up high and waves at it (the shot
+//              becomes his wide, tilted selfie looking down at him), then hands it back
 // Each act is a pose (written over his dance with a weight that fades in and out),
 // a root transform (walk / ride / flip) and props. Scrolling fades it all out, so he
 // slides smoothly into the peek pose.
@@ -358,6 +362,56 @@ const ACTS = {
     after() {},
   },
 
+  selfie: {
+    dur: 10,
+    wide: false, // the camera stays close: he walks right up to it
+    frame(t, p, A, X) {
+      const Z = 1.0; // how far he comes towards the camera
+      // 1) walk up to the camera; 5) step back to his spot at the end
+      const fwd = Math.min(Z, Math.max(0, (t - 0.25) * WALK_V * 0.9));
+      const back = seg(t, 8.0, 9.4);
+      A.root.z = fwd * (1 - back);
+      const stride = win(t, 0.1, 1.45, 0.25) + win(t, 7.9, 9.5, 0.25);
+      if (stride > 0.01) walk(p, (t < 5 ? 1 : -1) * WALK_W * t, stride * 0.8);
+
+      // 2) reaches out with one hand and takes the phone (the camera), then holds it up and out
+      const reach = seg(t, 1.2, 1.75);
+      const hold = seg(t, 1.75, 2.3) * (1 - seg(t, 7.2, 8.0));
+      const HOLD = [-0.56, 1.82, 0.5]; // arm right out: the phone is in this hand
+      A.ik.wR = Math.max(reach * (1 - seg(t, 7.2, 8.0)), hold);
+      A.ik.R.set(lerp(-0.22, HOLD[0], hold), lerp(1.7, HOLD[1], hold), lerp(0.62, HOLD[2], hold));
+      A.ik.poleR.set(-1, -0.4, -0.3);
+      p.spine[0] += 0.12 * reach * (1 - hold); // leans in to take it
+
+      // 3) the camera is now his selfie: up high, wide, tilted, looking down at him.
+      // While he finds the angle it makes a few small adjusting moves, then settles.
+      const cw = seg(t, 1.8, 2.5) * (1 - seg(t, 7.2, 8.0));
+      const wob = (a, f, o) => a * Math.sin(TAU * f * t + o); // handheld drift
+      const fix = 0.5 * seg(t, 2.3, 2.85) + 0.32 * seg(t, 2.7, 3.3) + 0.18 * seg(t, 3.1, 3.8); // 0 → 1, eased overlapping nudges
+      const off = 1 - fix;
+      A.cam.w = cw;
+      A.cam.pos.set(-0.1 + 0.12 * off + wob(0.01, 0.45, 0), 2.6 - 0.18 * off + wob(0.008, 0.55, 1), 1.45 - 0.1 * off);
+      A.cam.look.set(0, 1.85 - 0.15 * off, 0.1); // above his face: with the hand at the edge this keeps his head (and hat) in frame
+      A.cam.roll = 0.12 + 0.14 * off + wob(0.012, 0.35, 2);
+      A.cam.fov = X.aspect < 1 ? 84 : 46; // wide on a tall phone screen; tighter on desktop so he fills it
+      A.cam.edge = 1.0; // his hand right at the edge of the screen, half out of it
+
+      // 4) looks up at it and waves; a hip pop and a head tilt for the photo
+      const pose = seg(t, 2.4, 3.1) * (1 - seg(t, 7.0, 7.8));
+      p.head[0] -= 0.5 * pose; p.neck[0] -= 0.2 * pose;
+      p.head[1] -= 0.18 * pose; p.head[2] += 0.16 * pose;
+      p.chest[0] -= 0.1 * pose;
+      p.hipR[2] += 0.08 * pose;
+      p.hip[1] += 0.015 * pose * Math.sin(TAU * 1.1 * t);
+      const wave = seg(t, 3.3, 3.7) * (1 - seg(t, 6.4, 6.9));
+      A.ik.wL = wave;
+      A.ik.L.set(0.5 + 0.15 * Math.sin(TAU * 2.2 * t), 1.98 + 0.04 * Math.cos(TAU * 4.4 * t), 0.4);
+      A.ik.poleL.set(1, -0.7, -0.2);
+      // the photo
+      A.cam.flash = t > 5.6 && t < 5.9 ? 1 - (t - 5.6) / 0.3 : 0;
+    },
+  },
+
   bike: {
     dur: 13.8,
     frame(t, p, A, X) {
@@ -414,6 +468,9 @@ const ACTS = {
 function wrap(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
+const _f = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _u = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -434,6 +491,8 @@ export class Acts {
       ik: { wL: 0, wR: 0, L: new THREE.Vector3(), R: new THREE.Vector3(), poleL: new THREE.Vector3(), poleR: new THREE.Vector3() },
       ball: { on: false, pos: new THREE.Vector3(), scale: 1, spin: 0, squash: 0 },
       bike: { on: false, x: 0, z: 0, ry: 0, wheel: 0, crank: 0, scale: 1, pedals: null },
+      // selfie: a camera he holds (body frame), handed to App.jsx's camera rig via scrollState.selfie
+      cam: { w: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), roll: 0, fov: 34, flash: 0, edge: 0.82 },
     };
     this.forced = Q.get('act');
     this.cur = null;
@@ -501,7 +560,9 @@ export class Acts {
     A.ik.poleL.set(1, -0.35, -0.5); A.ik.poleR.set(-1, -0.35, -0.5);
     A.ball.on = A.bike.on = false;
     A.ball.squash = 0;
-    act.frame(t, p, A, { path: this.path(aspect), pathLen: this._len, out: this.offX(aspect) });
+    A.cam.w = A.cam.flash = 0;
+    this.aspect = aspect;
+    act.frame(t, p, A, { path: this.path(aspect), pathLen: this._len, out: this.offX(aspect), aspect });
 
     const w = ss(t / 0.5) * (1 - ss((t - (act.dur - 0.6)) / 0.6)) * fade;
     this.w = w;
@@ -523,10 +584,17 @@ export class Acts {
     H.poleR.copy(A.ik.poleR).applyAxisAngle(_up, f);
     pose.handT = H;
     this.fade = fade;
-    return { w, root: r };
+    // the selfie camera, in world space
+    const C = A.cam, S = scrollState.selfie;
+    S.w = C.w * w;
+    if (S.w > 0) { toW(C.pos, S.pos); toW(C.look, S.look); S.roll = C.roll; S.fov = C.fov; }
+    S.flash = C.flash * (S.w > 0.5 ? 1 : 0);
+    this.wide = act.wide !== false;
+    return { w, root: r, wide: this.wide };
   }
 
   idle() {
+    scrollState.selfie.w = scrollState.selfie.flash = 0;
     this.root.x = this.root.y = this.root.z = this.root.rx = 0;
     this.handT.w[0] = this.handT.w[1] = 0;
     for (const o of [this.bike.g, this.ball]) o.visible = false;
@@ -556,6 +624,26 @@ export class Acts {
       const sq = A.ball.squash, s0 = Math.max(0.001, fade);
       b.scale.set(s0 * (1 + sq * 0.5), s0 * (1 - sq), s0 * (1 + sq * 0.5));
       b.position.y -= BALL_R * sq; // squashes onto the floor, not into it
+    }
+    // selfie: aim the camera so his (IK-posed) hand sits at the left edge of the frame and his
+    // face stays in view – he's holding the phone the shot is taken on
+    const S = scrollState.selfie;
+    if (!(live && S.w > 0.001)) this.aimYaw = null;
+    if (live && S.w > 0.001) {
+      const hand = rig.bones[HAND_R].getWorldPosition(_v);
+      const C = S.pos;
+      const F = toW(A.cam.look, _w);
+      const fw = _f.copy(F).sub(C).normalize();
+      const right = _r.crossVectors(fw, _up).normalize();
+      const u = _u.copy(hand).sub(C).normalize();
+      const halfH = Math.atan(Math.tan((S.fov * Math.PI) / 360) * (this.aspect || 1));
+      const ang = Math.atan2(u.dot(right), u.dot(fw)); // where the hand is now (− = left)
+      // ease the turn (it follows the hand gently, not every jiggle of it); start from the
+      // first value so the swing in doesn't snap
+      const want = ang + A.cam.edge * halfH;
+      this.aimYaw = this.aimYaw == null ? want : this.aimYaw + (want - this.aimYaw) * (1 - Math.exp(-dt * 3));
+      fw.applyAxisAngle(_up, -this.aimYaw);                // turn so it lands at the left edge
+      S.look.copy(C).addScaledVector(fw, C.distanceTo(F));
     }
     // bike
     const bk = this.bike, B = A.bike;

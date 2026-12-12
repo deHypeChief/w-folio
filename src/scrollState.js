@@ -5,7 +5,9 @@ import * as THREE from 'three';
 // grow:  0 → 1 over the first part of the intro read – the band gets taller (more top padding)
 export const scrollState = { p: 0, smooth: 0, stage: 0, stageSmooth: 0, grow: 0, growSmooth: 0.6, bandTop: 2, ledgeY: 1.15,
   win: { on: false, x: 0, y: 0, w: 1, h: 1, W: 1, H: 1 },
-  foot: { on: false, f: 0, dy: 0 } };
+  foot: { on: false, f: 0, dy: 0 },
+  // the selfie act (acts.js): w = how much the shot is his handheld camera
+  selfie: { w: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), roll: 0, fov: 34, flash: 0 } };
 // foot: the see-through strip at the very bottom of the footer – f 0→1 as it scrolls in,
 //       dy = px its bottom is still below the screen; he peeks his head up out of it
 // win: the stack section's window (screen px) – when on, the camera frames him dancing inside it

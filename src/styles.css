@@ -1117,3 +1117,32 @@ button {
 @keyframes pill-live { 50% { box-shadow: 0 0 0 4px rgba(30, 215, 96, 0.25); } }
 @media (max-width: 720px) { .pill-txt { width: 150px; } }
 .pill-prev { margin-right: -6px; }
+
+/* ---- landing ticker: big type behind the dancer (Ticker.jsx), under the 3D canvas ---- */
+.ticker {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-46%);
+  pointer-events: none; user-select: none; overflow: hidden;
+  font: 800 clamp(64px, 10.5vw, 196px)/0.92 var(--disp); letter-spacing: -0.045em; text-transform: uppercase; color: #111;
+  opacity: 0;
+}
+/* fades with the scroll (no transition, so it tracks the page exactly); the rows rise in once */
+.app.hero.ready .ticker { opacity: calc(1 - var(--sp) * 3); }
+.app.hero.ready .tk-row { animation: tk-in 1.1s cubic-bezier(.2, .8, .2, 1) 0.5s both; }
+.app.hero.ready .tk-row + .tk-row { animation-delay: 0.65s; }
+@keyframes tk-in { from { opacity: 0; transform: translateY(0.35em); } }
+.tk-row { white-space: nowrap; }
+.tk-track { display: inline-flex; will-change: transform; }
+.tk-copy { display: inline-flex; align-items: center; flex: none; }
+.tk-copy span { padding: 0 0.28em; }
+.tk-dot { width: 0.16em; height: 0.16em; border-radius: 50%; background: currentColor; flex: none; }
+/* outline: the font draws some letters (D, P, R…) from overlapping pieces, so a plain stroke traces
+   lines inside them. A double-width stroke painted under a white fill leaves only the outer edge. */
+.tk-row.outline { color: #fff; -webkit-text-stroke: 3px #111; paint-order: stroke fill; letter-spacing: 0.01em; margin-top: 0.04em; }
+.tk-row.outline .tk-dot { background: none; border: 1.5px solid #111; }
+@media (max-width: 720px) {
+  .ticker { top: 29%; font-size: 21vw; }
+  .tk-row.outline { -webkit-text-stroke-width: 2.4px; }
+}
+
+/* the selfie act's photo flash (driven from App.jsx CameraRig) */
+.shutter { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }

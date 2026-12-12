@@ -12,6 +12,7 @@ import { music } from './music/MusicEngine.js';
 import { attachSmoothScroll, smoothTo, jumpTo } from './smoothScroll.js';
 import Nav from './ui/Nav.jsx';
 import Poster, { Sky } from './ui/Poster.jsx';
+import { TickerWorld } from './ui/Ticker.jsx';
 import About from './ui/About.jsx';
 import { scrollState, LEDGE_Z, LEDGE_CLIP } from './scrollState.js';
 import { JUMP_IDS, JUMPS } from './creature/entrance.js';
@@ -136,6 +137,14 @@ function CameraRig({ view, onSettled, entrance }) {
         st.pos.lerp(_stage.set(px + 0.25, 1.35, dist * 1.42), aw);
         _look.lerp(_stageL.set(px, 0.92, 0), aw);
       }
+      // selfie act: the shot becomes the camera in his raised hand (acts.js)
+      const SF = scrollState.selfie;
+      st.selfie = SF.w > 0.001 ? SF.w * SF.w * (3 - 2 * SF.w) : 0;
+      if (st.selfie > 0) {
+        st.pos.lerp(SF.pos, st.selfie);
+        _look.lerp(SF.look, st.selfie);
+        k = Math.max(k, st.selfie); // in his hand: no lag behind it
+      }
       // intro section: rise back out of the peek to a level, full-body shot (the black band
       // that comes up from the bottom covers his legs)
       if (sge > 0.001) {
@@ -187,6 +196,13 @@ function CameraRig({ view, onSettled, entrance }) {
     st.tgt.lerp(_look, k);
     st.off += (off - st.off) * k;
     camera.lookAt(st.tgt);
+    // selfie: wide lens and a tilted, handheld angle
+    const sw = view === 'hero' ? st.selfie || 0 : 0;
+    if (sw > 0) camera.rotateZ(scrollState.selfie.roll * sw);
+    const fov = FOV + (scrollState.selfie.fov - FOV) * sw;
+    if (camera.fov !== fov) camera.fov = fov;
+    const sh = document.querySelector('.shutter');
+    if (sh) sh.style.opacity = view === 'hero' ? scrollState.selfie.flash.toFixed(3) : '0';
     camera.setViewOffset(size.width, size.height, 0, size.height * st.off, size.width, size.height);
     camera.updateProjectionMatrix();
     // hand over to orbit only once the glide has actually arrived (from the footer it is a long way)
@@ -403,6 +419,7 @@ export default function App() {
   return (
     <div ref={appRef} className={'app ' + view + (ready ? ' ready' : '') + (view === 'studio' && preset.dark ? ' dark' : '')} style={view === 'studio' ? (preset.dark ? { '--bg1': '#2a2a2a', '--bg2': '#070707' } : { '--bg1': '#ffffff', '--bg2': '#e7e7e7' }) : { '--bg1': '#ffffff', '--bg2': '#ffffff' }}>
       <Sky />
+      <div className="shutter" aria-hidden="true" />
       <Canvas
         shadows={DBG.shadow ? { type: THREE.PCFShadowMap } : false}
         dpr={dpr}
@@ -419,6 +436,7 @@ export default function App() {
         <CameraRig view={view} entrance={entrance} onSettled={() => setOrbit(true)} />
         {!go && <SceneReady onReady={startIntro} />}
         {view === 'hero' && <Band3D />}
+        {view === 'hero' && <TickerWorld />}
         {!DBG.dpr && <AdaptiveQuality onDpr={setDpr} onLow={onLow} />}
         <hemisphereLight args={['#ffffff', '#6d6255', 0.55]} />
         <KeyLight />

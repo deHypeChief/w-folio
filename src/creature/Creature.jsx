@@ -11,6 +11,7 @@ import { buildLook, makeShared } from './looks';
 import { Debris } from './debris';
 import { BoneDynamics } from './dynamics';
 import { Acts } from './acts.js';
+import { makeHat, isChristmas } from './hat.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -45,8 +46,28 @@ function makeBlob() {
   return m;
 }
 
+// size and seat the hat to the coat he's wearing: thick fur makes his head much bigger than
+// flowers do (his head shell is ~0.2 round, its top ~0.36 above the head bone)
+function fitHat(hat, look) {
+  const coat = look ? look.surfaceOffset : 0.14;
+  const head = 0.2 + coat;
+  const k = 0.82 * (head / 0.34);
+  hat.scale.setScalar(k);
+  hat.position.set(0, 0.36 + coat - 0.11 * k, -0.02);
+}
+
 export default function Creature({ preset, detail, move, style = 'mix', gaze = 0.5, entrance = null, bpm, energy, burstKey, shakeKey, onStatus }) {
   const rig = useMemo(() => createRig(), []);
+  // December: a fluffy Santa hat on his head (hat.js)
+  const hat = useMemo(() => (isChristmas() ? makeHat() : null), []);
+  useEffect(() => {
+    if (!hat) return;
+    const head = rig.bones.find((b) => b.name === 'head');
+    hat.rotation.set(-0.12, 0, -0.18);  // worn at a jaunty angle
+    fitHat(hat, st.current?.look); // st is set up below; effects run after it
+    head.add(hat);
+    return () => head.remove(hat);
+  }, [hat, rig]);
   const shared = useMemo(() => makeShared(NUM_BONES), []);
   const looksRoot = useMemo(() => new THREE.Group(), []);
   const dance = useMemo(() => {
@@ -148,6 +169,7 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     if (!DBGQ.has('nolook')) looksRoot.add(look.group);
     if (DBGQ.has('basic')) look.group.traverse((o) => o.isMesh && (o.material.envMap = null, o.material.lights = false, o.receiveShadow = false));
     S.look = look;
+    if (hat) fitHat(hat, look);
     S.key = key;
     S.phase = 'in';
     S.grow = 0;
@@ -158,6 +180,7 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     const S = st.current;
     const P = props.current;
     const dt = Math.min(Math.max(rawDt, 1e-4), 1 / 30);
+    hat?.userData.update(dt);
     S.time += dt;
     shared.u.uTime.value = S.time;
 
@@ -268,7 +291,7 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
       }
     }
     rig.root.position.set(act.root.x, jy + act.root.y, act.root.z);
-    scrollState.actW = act.w; scrollState.actX = act.root.x; // the camera widens out and follows
+    scrollState.actW = act.wide === false ? 0 : act.w; scrollState.actX = act.root.x; // the camera widens out and follows
     rig.root.rotation.x = act.root.rx;
     gazeK *= 1 - 0.85 * act.w;
     // no visible floor in the stack window / footer: don't flatten the fur under his feet there
