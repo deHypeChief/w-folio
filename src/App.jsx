@@ -1,0 +1,452 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import Creature from './creature/Creature.jsx';
+import { FUR_PRESETS, FLOWER_PRESETS } from './creature/presets.js';
+import Panel from './ui/Panel.jsx';
+import MusicPanel from './ui/MusicPanel.jsx';
+import { music } from './music/MusicEngine.js';
+import { attachSmoothScroll, smoothTo, jumpTo } from './smoothScroll.js';
+import Nav from './ui/Nav.jsx';
+import Poster, { Sky } from './ui/Poster.jsx';
+import About from './ui/About.jsx';
+import { scrollState, LEDGE_Z, LEDGE_CLIP } from './scrollState.js';
+import { JUMP_IDS, JUMPS } from './creature/entrance.js';
+let jumpN = Math.floor(Math.random() * JUMP_IDS.length);
+const nextJump = () => Q.get('jump') || JUMP_IDS[jumpN++ % JUMP_IDS.length];
+
+// debug flags: ?dpr=1&shadow=0&aa=0
+const Q = new URLSearchParams(location.search);
+const DBG = { dpr: Q.get('dpr') ? Number(Q.get('dpr')) : null, shadow: Q.get('shadow') !== '0', aa: Q.get('aa') !== '0' };
+
+// Rough GPU tier: 0 software, 1 integrated/mobile, 2 discrete/Apple silicon.
+function detectTier() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return 0;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (/swiftshader|llvmpipe|software|basic render/.test(r)) return 0;
+    if (/(intel|uhd|iris|mali|adreno|powervr|apple gpu|vivante)/.test(r) && !/\barc\b/.test(r)) return 1;
+    return 2;
+  } catch {
+    return 1;
+  }
+}
+const TIER = detectTier();
+const MAX_DPR = Math.min(window.devicePixelRatio || 1, TIER >= 2 ? 2 : 1.5);
+// never render below the screen's own pixels unless the machine really can't keep up
+const MIN_DPR = Math.min(1, MAX_DPR);
+
+// Dynamic resolution: drops DPR when frames are slow, raises it again when there's headroom.
+function AdaptiveQuality({ onDpr, onLow }) {
+  const s = useRef({ dpr: MAX_DPR, acc: 0, frames: 0, low: 0, slow: 0, t0: performance.now() });
+  useFrame((_, dt) => {
+    const st = s.current;
+    if (dt > 0.25) return; // tab hidden / throttled
+    if (performance.now() - st.t0 < 5000) return; // ignore the load / fur build-in hitches
+    st.acc += dt;
+    st.frames++;
+    if (st.acc < 1) return;
+    const fps = st.frames / st.acc;
+    st.acc = 0;
+    st.frames = 0;
+    let next = st.dpr;
+    // only drop after 2 slow seconds in a row; drop gently, recover quickly
+    st.slow = fps < 42 ? st.slow + 1 : 0;
+    const floor = fps < 24 ? 0.5 : MIN_DPR;
+    if (st.slow >= 2) next = Math.max(floor, st.dpr * 0.88);
+    else if (fps > 55) next = Math.min(MAX_DPR, st.dpr * 1.15);
+    if (Math.abs(next - st.dpr) > 0.01) {
+      st.dpr = next;
+      onDpr(Math.round(next * 100) / 100);
+    }
+    if (fps < 25 && st.dpr <= 0.52 && ++st.low === 3) onLow();
+  });
+  return null;
+}
+
+// Camera director.
+//  hero:   close-up where the bottom edge of the screen cuts him at the chest, so he
+//          peeks up from below; on load the shot slides down so he seems to rise into view.
+//  studio: the full-body dance-studio shot, nudged up above the control panel; once it
+//          arrives, OrbitControls takes over (onSettled).
+const FOV = 34;
+const HALF = Math.tan(((FOV / 2) * Math.PI) / 180);
+// landing coat: deep red, crimson and gold with a little cream – reads hot against the sky
+const EMBER = FUR_PRESETS.find((p) => p.id === 'fur-ember');
+const HERO_PRESET = {
+  ...EMBER,
+  id: 'fur-chief',
+  name: 'Chief',
+  palette: ['#a80c0a', '#e0261a', '#f2a314', '#f3e2c4'],
+  tip: '#ffd27a',
+  tipMix: 0.16,
+  particles: ['#ffd27a', '#e0261a', '#ffffff'],
+  fur: { ...EMBER.fur, gravity: 0.12, lean: 0.7 }, // strands stand out more – reads better from below
+};
+function CameraRig({ view, onSettled, entrance }) {
+  const { camera, size } = useThree();
+  const s = useRef({ t0: performance.now(), tgt: new THREE.Vector3(0, 3, 0), pos: new THREE.Vector3(), off: 0, settled: false, view: null });
+  useFrame((_, rawDt) => {
+    const st = s.current;
+    const dt = Math.min(rawDt, 0.05);
+    if (st.view !== view) { st.view = view; st.settled = false; st.since = performance.now(); st.el = 0; }
+    st.el = (st.el || 0) + dt; // time actually animated (not wall time: the first frames can stall while the fur builds)
+    if (st.settled) return; // OrbitControls owns the camera
+    const aspect = size.width / size.height;
+    let k = 1 - Math.exp(-dt * (view === 'studio' ? 3.2 : 4.5)); // a slower, smoother glide into Play
+    let off;
+    if (view === 'hero') {
+      // low-angle "poster" shot: camera near the ground looking up, figure fills the frame.
+      // On load the whole shot starts high, so he rises up from below the screen edge.
+      const dist = 3.65 * Math.max(1, 0.78 / aspect);
+      const t = (performance.now() - st.t0) / 1000;
+      const intro = t < 3.4;
+      // impact shake when he lands
+      const dl = entrance?.landedAt ? (performance.now() - entrance.landedAt) / 1000 : 9;
+      const amp = (JUMPS[entrance?.style] || JUMPS.pop).shake;
+      const lift = dl < 0.8 ? -amp * Math.exp(-dl * 7) * Math.cos(dl * 46) : 0;
+      const bob = 0.035 * Math.sin(t * 1.1);
+      // scroll: the whole shot rises so he sinks until just his head peeks over the bottom edge
+      scrollState.smooth += (scrollState.p - scrollState.smooth) * (1 - Math.exp(-dt * 10));
+      const sp = scrollState.smooth;
+      const spe = sp * sp * (3 - 2 * sp);
+      scrollState.stageSmooth += (scrollState.stage - scrollState.stageSmooth) * (1 - Math.exp(-dt * 10));
+      const sg = scrollState.stageSmooth;
+      const sge = sg * sg * (3 - 2 * sg);
+      const sink = 1.0 * spe;
+      const near = 1 - 0.27 * spe; // and the camera moves in, so the peeking head reads bigger
+      const dip = 0; // the floor (his base) always stays below the bottom edge
+      st.pos.set(0.12 * Math.sin(t * 0.23), 0.77 + lift + bob - dip * 0.8 + sink, dist * near);
+      _look.set(0, 1.39 + lift + bob * 0.5 - dip + sink * 1.05, 0);
+      // acts (acts.js): pull back to a wider, slightly higher shot so the floor and his props are in
+      // view, and pan a little to follow him as he walks / rides about
+      scrollState.actSm = (scrollState.actSm || 0) + ((scrollState.actW || 0) - (scrollState.actSm || 0)) * (1 - Math.exp(-dt * 2.2));
+      scrollState.actXs = (scrollState.actXs || 0) + ((scrollState.actX || 0) - (scrollState.actXs || 0)) * (1 - Math.exp(-dt * 1.5));
+      const aw = scrollState.actSm * scrollState.actSm * (3 - 2 * scrollState.actSm);
+      if (aw > 0.001) {
+        const px = Math.max(-0.9, Math.min(0.9, scrollState.actXs * 0.3));
+        st.pos.lerp(_stage.set(px + 0.25, 1.35, dist * 1.42), aw);
+        _look.lerp(_stageL.set(px, 0.92, 0), aw);
+      }
+      // intro section: rise back out of the peek to a level, full-body shot (the black band
+      // that comes up from the bottom covers his legs)
+      if (sge > 0.001) {
+        // frame him so his head sits just under the nav (10% down) and the band's top edge
+        // cuts him at the hips, however tall the band is on this screen
+        scrollState.growSmooth += (Math.min(0.7, Math.max(0.3, scrollState.bandTop)) - scrollState.growSmooth) * (1 - Math.exp(-dt * 8));
+        const bt = scrollState.growSmooth || 0.6;
+        const TOP = 2.02, CUT = 1.05;
+        const H = (TOP - CUT) / (bt - 0.1);                 // world units visible top→bottom
+        const d2 = (H / (2 * Math.tan((FOV * Math.PI) / 360))) * Math.max(1, 0.8 / aspect);
+        const sy = TOP - 0.4 * H;
+        st.pos.lerp(_stage.set(0, sy, d2), sge);
+        _look.lerp(_stageL.set(0, sy, 0), sge);
+      }
+      // stack section: frame him, full body, inside the see-through window in its left column
+      const W = scrollState.win;
+      if (W.on && W.w > 10 && W.h > 10) {
+        const s = Math.min(W.h / 2.25, W.w / 2.5);          // screen px per world unit (room for swinging arms)
+        const V = W.H / s;                                   // world height visible on screen
+        const dist2 = V / (2 * Math.tan((FOV * Math.PI) / 360));
+        const cx = W.x + W.w / 2, cy = W.y + W.h / 2;
+        const camX = -(cx - W.W / 2) / s, camY = 1.0 + (cy - W.H / 2) / s; // he is ~0..2 tall, centre ~1.0
+        st.pos.set(camX, camY, dist2);
+        _look.set(camX, camY, 0);
+        k = 1; // follow the window exactly as the page scrolls
+      }
+      // footer: the about-section peek again – just his head over the bottom of the screen,
+      // carried up with the page and rising the last bit as you reach the very bottom
+      const F = scrollState.foot;
+      if (F.on) {
+        const fe = F.f * F.f * (3 - 2 * F.f);
+        const d = dist * 0.86;
+        const ppu = size.height / (2 * d * Math.tan((FOV * Math.PI) / 360)); // screen px per world unit at his head
+        const shift = F.dy / ppu + (1 - fe) * 0.5 - 0.3; // fully in: head and hands up out of the strip
+        st.pos.set(0.12 * Math.sin(t * 0.23), 1.77 + bob + shift, d);
+        _look.set(0, 2.44 + bob * 0.5 + shift, 0);
+        k = 1;
+      }
+      if (intro) k = 1;
+      off = 0;
+    } else {
+      const f = aspect < 1 ? Math.min(1.4, 0.88 / aspect) : 1;
+      // full body with room around him: clear of the hint above and the dock below
+      st.pos.set(0, 1.4 * f, 6.6 * f);
+      _look.set(0, 1.02, 0);
+      off = aspect < 1 ? 0.065 : 0.1; // phones: centred in the gap between the music card and the dock
+    }
+    camera.position.lerp(st.pos, k);
+    st.tgt.lerp(_look, k);
+    st.off += (off - st.off) * k;
+    camera.lookAt(st.tgt);
+    camera.setViewOffset(size.width, size.height, 0, size.height * st.off, size.width, size.height);
+    camera.updateProjectionMatrix();
+    // hand over to orbit only once the glide has actually arrived (from the footer it is a long way)
+    if (view === 'studio' && st.el > 0.9 && (camera.position.distanceTo(st.pos) < 0.02 || st.el > 4)) { st.settled = true; onSettled(); }
+  });
+  return null;
+}
+// The intro's black band, drawn in 3D as a plane just in front of him so his hands can rest
+// on top of it. Its top edge tracks the HTML band's top edge (whose own background is clear).
+function Band3D() {
+  const { camera } = useThree();
+  const ref = useRef();
+  useFrame(() => {
+    const m = ref.current;
+    const bt = scrollState.bandTop;
+    if (!m) return;
+    m.visible = scrollState.stageSmooth > 0.005 && bt < 1.05 && !scrollState.win.on;
+    LEDGE_CLIP.constant = 1000;
+    if (!m.visible) return;
+    _bv.set(0, 1 - 2 * bt, 0.5).unproject(camera).sub(camera.position);
+    const y = camera.position.y + _bv.y * ((LEDGE_Z - camera.position.z) / _bv.z);
+    scrollState.ledgeY = y;
+    LEDGE_CLIP.constant = -(y - 0.06); // keep what is above the edge (fists may hang just over it)
+    m.position.set(0, y - 15, LEDGE_Z);
+  });
+  return (
+    <mesh ref={ref} visible={false} renderOrder={-1}>
+      <planeGeometry args={[60, 30]} />
+      <meshBasicMaterial color="#000" toneMapped={false} />
+    </mesh>
+  );
+}
+const _bv = new THREE.Vector3();
+
+// fires once the scene has drawn a few smooth frames in a row (or after 5s, whatever happens)
+function SceneReady({ onReady }) {
+  const s = useRef({ smooth: 0, frames: 0, t0: performance.now(), done: false });
+  useFrame((_, dt) => {
+    const st = s.current;
+    if (st.done) return;
+    st.frames++;
+    st.smooth = dt < 0.06 ? st.smooth + 1 : 0;
+    if ((st.frames > 2 && st.smooth >= 3) || performance.now() - st.t0 > 5000) {
+      st.done = true;
+      onReady();
+    }
+  });
+  return null;
+}
+const _look = new THREE.Vector3();
+const _stage = new THREE.Vector3();
+const _stageL = new THREE.Vector3();
+
+function Environment() {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    const pm = new THREE.PMREMGenerator(gl);
+    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = env;
+    scene.environmentIntensity = 0.5;
+    return () => {
+      scene.environment = null;
+      env.dispose();
+      pm.dispose();
+    };
+  }, [gl, scene]);
+  return null;
+}
+
+function KeyLight() {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const l = ref.current;
+    const cam = l.shadow.camera;
+    cam.left = -1.8; cam.right = 1.8; cam.top = 2.4; cam.bottom = -0.6;
+    cam.near = 1; cam.far = 14;
+    cam.updateProjectionMatrix();
+    l.shadow.mapSize.set(TIER >= 2 ? 2048 : 1024, TIER >= 2 ? 2048 : 1024);
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.015;
+    l.target.position.set(0, 0.9, 0);
+    l.target.updateMatrixWorld();
+  }, []);
+  return <directionalLight ref={ref} position={[2.6, 5.2, 3.6]} intensity={2.3} castShadow />;
+}
+
+export default function App() {
+  const [mode, setMode] = useState('fur');
+  const [view, setView] = useState(Q.get('view') === 'play' || Q.has('code') || Q.has('move') ? 'studio' : 'hero'); // hero | studio
+  const [orbit, setOrbit] = useState(false);
+  // jump-in: first load waits for the title; coming back from Play he jumps in again
+  // the intro waits until the 3D scene is built and drawing smoothly (building the fur blocks the
+  // page for a moment); then: name rises in → he jumps in (1.7s) → name docks (3.3s)
+  const [go, setGo] = useState(false);
+  const [entrance, setEntrance] = useState(() => ({ t0: 1e15, delay: 1.7, style: nextJump() }));
+  const startIntro = useCallback(() => {
+    setGo((g) => {
+      if (!g) setEntrance((e) => ({ ...e, t0: performance.now() }));
+      return true;
+    });
+  }, []);
+  useEffect(() => { const t = setTimeout(startIntro, 6000); return () => clearTimeout(t); }, [startIntro]); // never wait forever
+  const seenView = useRef(view);
+  useEffect(() => {
+    if (view === 'hero' && seenView.current !== 'hero') setEntrance({ t0: performance.now(), delay: 1.1, style: nextJump() });
+    seenView.current = view;
+    if (view === 'studio') {
+      // leave the main page behind cleanly: no stack window / footer peek / band clip carried into Play
+      scrollState.p = scrollState.smooth = scrollState.stage = scrollState.stageSmooth = 0;
+      scrollState.win.on = false; scrollState.foot.on = false; scrollState.actW = 0;
+      LEDGE_CLIP.constant = 1000;
+      appRef.current?.removeAttribute('data-dark'); appRef.current?.removeAttribute('data-foot');
+      // the page fades out first (CSS), then goes back to the top behind the scenes
+      const t = setTimeout(() => jumpTo(0), 500);
+      return () => clearTimeout(t);
+    }
+  }, [view]);
+  const [toast, setToast] = useState('');
+  useEffect(() => attachSmoothScroll(scrollerRef.current), []); // glide, don't jump
+  const appRef = useRef();
+  const [ready, setReady] = useState(false); // intro finished: corner labels may show
+  useEffect(() => {
+    if (!go) return;
+    const t = setTimeout(() => setReady(true), 3800);
+    return () => clearTimeout(t);
+  }, [go]);
+  const scrollerRef = useRef();
+  const onNav = useCallback((id) => {
+    if (id === 'play') { setView('studio'); return; }
+    setOrbit(false);
+    setView('hero');
+    const sc = scrollerRef.current;
+    if (sc) {
+      const top = id === 'about' ? sc.clientHeight : id === 'work' ? sc.querySelector('#work')?.offsetTop ?? 0 : 0;
+      smoothTo(top);
+    }
+  }, []);
+  const [furIdx, setFurIdx] = useState(0);
+  const [flowerIdx, setFlowerIdx] = useState(2);
+  const [move, setMove] = useState(Q.get('move') || 'auto');
+  const [style, setStyleState] = useState(localStorage.getItem('dance_style') || 'mix');
+  const setStyle = useCallback((s) => { localStorage.setItem('dance_style', s); setStyleState(s); setMove('auto'); }, []);
+  const [activeMove, setActiveMove] = useState('chill');
+  const [bpm, setBpm] = useState(116);
+  const [liveBpm, setLiveBpm] = useState(0); // detected from music, 0 = none
+  const [energy, setEnergy] = useState(1);
+  const [detail, setDetail] = useState(TIER >= 2 ? 1 : 0.6);
+  const [dpr, setDpr] = useState(DBG.dpr ?? MAX_DPR);
+  const onLow = useCallback(() => setDetail((d) => Math.min(d, 0.6)), []);
+  // picking a move with nothing playing: start the demo beat so he has something to dance to,
+  // and say where to bring your own music
+  const toastT = useRef();
+  const flash = useCallback((msg) => { setToast(msg); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 4200); }, []);
+  const pickMove = useCallback((id) => {
+    setMove(id);
+    if (id !== 'auto' && !music.kind) {
+      music.start('demo', { bpm }).then((ok) => flash(ok ? 'Demo beat on · add your own music in Music ↗' : 'Add a sound in Music ↗ to dance to'));
+    }
+  }, [bpm, flash]);
+  const [burstKey, setBurstKey] = useState(0);
+  const [shakeKey, setShakeKey] = useState(0);
+
+  const chosen = mode === 'fur' ? FUR_PRESETS[furIdx] : FLOWER_PRESETS[flowerIdx];
+  // landing page: warm red/orange coat so he pops against the blue sky
+  const preset = view === 'hero' ? HERO_PRESET : chosen;
+  const burst = useCallback(() => setBurstKey((k) => k + 1), []);
+  const shake = useCallback(() => setShakeKey((k) => k + 1), []);
+  // tapping him where he peeks out of the footer
+  useEffect(() => {
+    window.addEventListener('dancer-poke', shake);
+    return () => window.removeEventListener('dancer-poke', shake);
+  }, [shake]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      if (k === 'escape') { setOrbit(false); setView('hero'); return; }
+      if (k === 'f') setMode((m) => (m === 'fur' ? 'flower' : 'fur'));
+      else if (['1', '2', '3', '4'].includes(k)) {
+        const i = Number(k) - 1;
+        if (mode === 'fur') setFurIdx(i);
+        else setFlowerIdx(i);
+      } else if (k === ' ') { e.preventDefault(); shake(); }
+      else if (k === 'b') burst();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, burst, shake]);
+
+  return (
+    <div ref={appRef} className={'app ' + view + (ready ? ' ready' : '') + (preset.dark ? ' dark' : '')} style={view === 'studio' ? (preset.dark ? { '--bg1': '#2a2a2a', '--bg2': '#070707' } : { '--bg1': '#ffffff', '--bg2': '#e7e7e7' }) : { '--bg1': '#ffffff', '--bg2': '#ffffff' }}>
+      <Sky />
+      <Canvas
+        shadows={DBG.shadow ? { type: THREE.PCFShadowMap } : false}
+        dpr={dpr}
+        camera={{ position: [0, 3.4, 3.1], fov: FOV, near: 0.1, far: 60 }}
+        gl={{ antialias: DBG.aa, alpha: true, powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => {
+          gl.localClippingEnabled = true; // particles clip at the intro band's edge
+          gl.toneMapping = THREE.NeutralToneMapping;
+          gl.toneMappingExposure = 1.0;
+          gl.setClearColor(0x000000, 0);
+        }}
+      >
+        <Environment />
+        <CameraRig view={view} entrance={entrance} onSettled={() => setOrbit(true)} />
+        {!go && <SceneReady onReady={startIntro} />}
+        {view === 'hero' && <Band3D />}
+        {!DBG.dpr && <AdaptiveQuality onDpr={setDpr} onLow={onLow} />}
+        <hemisphereLight args={['#ffffff', '#6d6255', 0.55]} />
+        <KeyLight />
+        <directionalLight position={[-4, 2.5, -1]} intensity={0.55} color="#c4d4ff" />
+        <directionalLight position={[0, 3.5, -5]} intensity={1.5} color="#fff1dc" />
+        <mesh rotation-x={-Math.PI / 2} receiveShadow>
+          <planeGeometry args={[30, 30]} />
+          <shadowMaterial opacity={view === 'hero' ? 0 : preset.dark ? 0.45 : 0.22} />
+        </mesh>
+        <Creature
+          preset={preset}
+          detail={detail}
+          move={view === 'hero' ? 'auto' : move}
+          style={view === 'hero' ? 'peek' : style}
+          gaze={view === 'hero' ? 1 : 0.45}
+          entrance={view === 'hero' ? entrance : null}
+          bpm={bpm}
+          energy={view === 'hero' ? Math.min(energy, 0.85) : energy}
+          burstKey={burstKey}
+          shakeKey={shakeKey}
+          onStatus={setActiveMove}
+        />
+        {orbit && view === 'studio' && <OrbitControls
+          target={[0, 1, 0]}
+          enablePan={false}
+          minDistance={2.2}
+          maxDistance={14}
+          minPolarAngle={0.35}
+          maxPolarAngle={Math.PI * 0.52}
+          enableDamping
+        />}
+      </Canvas>
+
+      <Nav view={view === 'studio' ? 'play' : 'home'} onNav={onNav} go={go} />
+
+      <About ref={scrollerRef} appRef={appRef} onNav={onNav} />
+      <Poster onPlay={() => setView('studio')} />
+      {toast && <div className="toast">{toast}</div>}
+
+      {/* studio UI stays mounted (Spotify login finishes in MusicPanel) – hidden on the landing view */}
+      <div className="studio-ui" aria-hidden={view !== 'studio'}>
+      <Panel
+        mode={mode} setMode={setMode}
+        furIdx={furIdx} setFurIdx={setFurIdx}
+        flowerIdx={flowerIdx} setFlowerIdx={setFlowerIdx}
+        move={move} setMove={pickMove} activeMove={activeMove}
+        style={style} setStyle={setStyle}
+        bpm={bpm} setBpm={setBpm} liveBpm={liveBpm}
+        energy={energy} setEnergy={setEnergy}
+        detail={detail} setDetail={setDetail}
+        onBurst={burst} onShake={shake}
+      />
+      <MusicPanel onLive={setLiveBpm} />
+      </div>
+    </div>
+  );
+}
