@@ -215,7 +215,8 @@ export function makeHat(k = 1) {
   // Its rest shape: straight up for the stiff bit that sits on his head, then it folds over and
   // hangs down the side, the pompom just below the brim.
   const R = 0.3, RT = 0.18, LH = 0.22, LEN = 1.0, LT = LH + LEN;
-  const SEG = k < 0.6 ? 32 : 48, RAD = k < 0.6 ? 26 : 40, ds = LT / SEG; // cloth rebuilt every frame: lighter on phones
+  // cloth rebuilt every frame: lighter on phones. SEG must be a multiple of 12 (the physics links)
+  const SEG = k < 0.6 ? 36 : 48, RAD = k < 0.6 ? 26 : 40, ds = LT / SEG;
   const theta = (s) => (s <= LH ? 0 : 2.75 * Math.pow(Math.min(1, (s - LH) / LEN / 0.55), 1.1));
   const REST = [new THREE.Vector3()];
   for (let i = 1; i <= SEG; i++) {
