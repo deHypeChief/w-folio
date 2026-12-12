@@ -264,7 +264,7 @@ function robot(b, p) {
   const n = R_KEYS.length;
   R_KEYS[((k % n) + n) % n](_ra);
   R_KEYS[(((k + 1) % n) + n) % n](_rb);
-  const t = 1 - Math.pow(1 - Math.min(1, f * 3.2), 4);
+  const t = smooth(Math.min(1, f / 0.32));
   lerpPose(p, _ra, _rb, t);
   p.hip[1] += -0.02 * Math.exp(-f * 10);
 }
@@ -296,6 +296,19 @@ const sharp = (x, k) => Math.pow(Math.max(0, x), k);
 const frac = (x) => x - Math.floor(x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => t * t * (3 - 2 * t);
+// Moves that alternate left / right: near each switch, ease toward the halfway-mirrored pose so
+// both sides meet in the middle instead of swapping arms in one frame. f = phase in the side's
+// period (0..1).
+const _sw = { pose: null };
+function sideSwap(p, f, w = 0.18) {
+  const m = f > 1 - w ? 0.5 * smooth((f - (1 - w)) / w) : f < w ? 0.5 * (1 - smooth(f / w)) : 0;
+  if (m <= 0) return;
+  const q = _sw.pose || (_sw.pose = makePose());
+  q.facing = p.facing;
+  for (const k of KEYS) { q[k][0] = p[k][0]; q[k][1] = p[k][1]; q[k][2] = p[k][2]; }
+  mirrorPose(q);
+  lerpPose(p, p, q, m);
+}
 
 // side-to-side two-step, knees dip every beat, claps on 2 and 4
 function bounce(b, p) {
@@ -491,7 +504,7 @@ function sprinkler(b, p) {
   const stepT = 1 - Math.pow(1 - Math.min(1, ef * 4), 3);
   const pos6 = k < 6 ? k + stepT : 6 - 6 * smooth(Math.min(1, (e - 6) / 2)); // 6 ticks out, sweep back
   const sweep = -0.55 + 0.2 * pos6;
-  const tick = k < 6 ? Math.exp(-ef * 8) : 0;
+  const tick = k < 6 ? (ef < 0.06 ? smooth(ef / 0.06) : Math.exp(-(ef - 0.06) * 8)) : 0;
   p.hip[1] = -0.12 - 0.03 * tick;
   set(p.hipR, 0.04, 0.5 * sweep, 0);
   set(p.spine, 0, 0.2 * sweep, 0);
@@ -653,10 +666,10 @@ function vogue(b, p) {
   const n = V_KEYS.length;
   V_KEYS[((k % n) + n) % n](_va);
   V_KEYS[(((k + 1) % n) + n) % n](_vb);
-  const t = 1 - Math.pow(1 - Math.min(1, f * 2.6), 3);
+  const t = smooth(Math.min(1, f / 0.42));
   lerpPose(p, _va, _vb, t);
   const side = k % 2 === 0 ? 1 : -1;
-  const pop = side * (1 - Math.pow(1 - Math.min(1, f * 4), 2));
+  const pop = side * smooth(Math.min(1, f / 0.3)) * (1 - smooth(Math.max(0, (f - 0.75) / 0.25)));
   p.hip[0] = 0.07 * pop;
   p.hip[1] = -0.1 - 0.02 * Math.exp(-f * 8);
   set(p.hipR, 0.02, 0.15 * pop, -0.16 * pop);
@@ -696,23 +709,25 @@ function glide(b, p) {
   const k = Math.floor(b);
   const f = b - k;
   const leftUp = k % 2 === 0;
-  const pop = 1 - Math.pow(1 - Math.min(1, f * 5), 2); // heel snaps up at the beat
+  const rise = 1 - Math.pow(1 - Math.min(1, f * 5), 2); // heel pops up at the beat
+  const pop = rise * (1 - smooth(Math.max(0, (f - 0.82) / 0.18))); // and settles before the switch
   const slide = lerp(0.06, -0.12, smooth(f)); // flat foot glides back
-  const upFoot = { y: 0.03 * pop, z: lerp(-0.12, 0.06, pop), r: 0.75 * pop };
+  const upFoot = { y: 0.03 * pop, z: lerp(-0.12, 0.06, rise), r: 0.75 * pop };
+  const sd = (leftUp ? 1 : -1) * (f < 0.25 ? -1 + 2 * smooth(f / 0.25) : 1); // side, eased over
   const flat = { y: 0.0, z: slide, r: 0 };
   const L = leftUp ? upFoot : flat, R = leftUp ? flat : upFoot;
-  p.hip[0] = 0.03 * (leftUp ? -1 : 1);
+  p.hip[0] = -0.03 * sd;
   p.hip[1] = -0.09 - 0.02 * pop;
   p.hip[2] = -0.03;
-  set(p.hipR, 0.06, 0.06 * (leftUp ? 1 : -1), 0.05 * (leftUp ? 1 : -1));
+  set(p.hipR, 0.06, 0.06 * sd, 0.05 * sd);
   set(p.spine, 0.04, 0, 0);
   set(p.chest, 0.06, 0, 0);
   set(p.neck, 0.05 + 0.08 * Math.exp(-f * 6), 0, 0);
   set(p.head, 0.05, 0.25, 0);
-  set(p.armL, 0, -0.3 + 0.2 * (leftUp ? -1 : 1), -0.95);
+  set(p.armL, 0, -0.3 - 0.2 * sd, -0.95);
   set(p.foreL, 0, -1.1, 0.25);
   set(p.handL, 0, 0, 0.5);
-  setR(p.armR, 0, -0.3 - 0.2 * (leftUp ? -1 : 1), -0.95);
+  setR(p.armR, 0, -0.3 + 0.2 * sd, -0.95);
   setR(p.foreR, 0, -1.1, 0.25);
   setR(p.handR, 0, 0, 0.5);
   set(p.footL, 0.0, L.y, L.z);
@@ -851,7 +866,7 @@ function gwaraLeft(t, b, p) {
   set(p.chest, -0.06 * arc, 0.15 * arc, -0.12 * arc);
   set(p.neck, -0.12 * arc, 0, 0);
   set(p.head, -0.1 * arc, 0.35 * arc, 0.1 * arc);
-  set(p.armL, 0, lerp(-0.7, 0.4, t), -1.0 + 2.25 * Math.pow(arc, 1.2));
+  set(p.armL, 0, lerp(-0.7, lerp(-0.7, 0.4, t), smooth(Math.min(1, arc * 2.5))), -1.0 + 2.25 * Math.pow(arc, 1.2));
   set(p.foreL, 0, -0.3 * (1 - arc), 0.25 * arc);
   set(p.handL, 0, 0, 0.4 * arc);
   setR(p.armR, 0, 0.25, -0.95 + 0.25 * arc);
@@ -866,11 +881,21 @@ function gwara(b, p) {
   const cyc = frac(b / 4) * 4;
   gwaraLeft((cyc % 2) / 2, b, p);
   if (cyc >= 2) mirrorPose(p);
+  sideSwap(p, (cyc % 2) / 2);
 }
 
 // Azonto: bouncy knees on 8ths, hips push forward/back, hands act out everyday things —
 // steering, phone call, scrubbing, boxing — a new one every bar.
+const _az = makePose();
 function azonto(b, p) {
+  const g = Math.floor(b / 4) % 4, fb = frac(b / 4) * 4;
+  azontoG(b, p, g);
+  if (fb < 0.5) { // the new gesture eases in over half a beat
+    azontoG(b, _az, (g + 3) % 4);
+    lerpPose(p, _az, p, smooth(fb / 0.5));
+  }
+}
+function azontoG(b, p, g) {
   base(p);
   const e8 = sharp(Math.cos(TAU * 2 * b), 2);
   const push = Math.sin(TAU * b);
@@ -881,7 +906,6 @@ function azonto(b, p) {
   set(p.spine, 0.06 * push, 0, 0);
   set(p.chest, 0.05, -0.1 * step, 0.04 * step);
   set(p.neck, 0.05 * e8, 0, 0);
-  const g = Math.floor(b / 4) % 4;
   const w = Math.sin((PI * b) / 2);
   if (g === 0) { // steering wheel
     set(p.armL, 0, -1.15, -0.45 + 0.3 * w); set(p.foreL, 0, -1.0, 0.3);
@@ -899,7 +923,7 @@ function azonto(b, p) {
   } else { // boxing jabs
     const k = Math.floor(b);
     const f = b - k;
-    const jab = f < 0.15 ? f / 0.15 : 1 - smooth((f - 0.15) / 0.6);
+    const jab = f < 0.15 ? smooth(f / 0.15) : 1 - smooth(Math.min(1, (f - 0.15) / 0.6));
     const jl = k % 2 === 0 ? jab : 0, jr = k % 2 === 0 ? 0 : jab;
     set(p.armL, 0, lerp(-0.6, -1.5, jl), -0.55 + 0.4 * jl); set(p.foreL, 0, lerp(-1.9, -0.05, jl), 0.2);
     setR(p.armR, 0, lerp(-0.6, -1.5, jr), -0.55 + 0.4 * jr); setR(p.foreR, 0, lerp(-1.9, -0.05, jr), 0.2);
@@ -926,7 +950,7 @@ function shokiLeft(c, b, p) {
   set(p.chest, 0.15 * bend - 0.1 * toss + 0.08 * pump, 0.25 * toss, 0);
   set(p.neck, 0.2 * bend - 0.2 * toss, 0, 0);
   set(p.head, 0, 0.5 * toss, 0.1 * toss);
-  const rise = c < 1.4 ? smooth(Math.max(0, (c - 0.25) / 1.15)) : 1;
+  const rise = c < 0.25 ? 1 - smooth(c / 0.25) : c < 1.4 ? smooth((c - 0.25) / 1.15) : 1;
   set(p.armL, 0, lerp(-0.95, -0.2, toss), lerp(lerp(-0.95, -0.6, rise), 0.25, toss));
   set(p.foreL, 0, lerp(lerp(-0.8, -1.6, rise), 0, toss), 0.2);
   set(p.handL, 0, 0, lerp(0.3, -0.6, toss));
@@ -942,6 +966,7 @@ function shoki(b, p) {
   const c = frac(b / 2) * 2;
   shokiLeft(c, b, p);
   if (Math.floor(b / 2) % 2 === 1) mirrorPose(p);
+  sideSwap(p, c / 2);
 }
 
 // Sekem: one hand in front, one behind the back, gliding sideways by swivelling the feet
@@ -1000,8 +1025,9 @@ function woah(b, p) {
   bounce(b, _wa);
   woahHit(_wb);
   lerpPose(p, _wa, _wb, hit);
-  p.hip[1] -= 0.03 * Math.exp(-f * 10); // drop into it
+  p.hip[1] -= 0.03 * Math.sin(PI * Math.min(1, f * 4)); // drop into it
   if (Math.floor(b / 2) % 2 === 1) mirrorPose(p);
+  sideSwap(p, f / 2);
 }
 
 // "Shoot": knee lifts while the opposite arm shoots down and forward, every beat.
@@ -1028,6 +1054,7 @@ function shoot(b, p) {
   const k = Math.floor(b);
   shootLeft(b - k, b, p);
   if (k % 2 === 1) mirrorPose(p);
+  sideSwap(p, b - k, 0.22);
 }
 
 // Griddy: up on the toes tapping heels back, arms swinging big and opposite; every
@@ -1079,7 +1106,7 @@ function tiktok(b, p) {
   const n = T_ARMS.length;
   base(_ka); T_ARMS[((k % n) + n) % n](_ka);
   base(_kb); T_ARMS[(((k + 1) % n) + n) % n](_kb);
-  const t = 1 - Math.pow(1 - Math.min(1, f * 3), 3);
+  const t = smooth(Math.min(1, f / 0.36));
   for (const key of ARM_KEYS) for (let j = 0; j < 3; j++) p[key][j] = lerp(_ka[key][j], _kb[key][j], t);
   p.chest[1] += 0.12 * Math.sin(PI * e * 0.5);
   p.head[0] += 0.05 * Math.exp(-f * 6);
@@ -1206,8 +1233,12 @@ export class DanceController {
 
   // called when a move starts (its weight is ~0, so changing rate / side can't pop)
   begin(id, bpm) {
-    this.rate[id] = id === 'idle' ? 120 / Math.max(40, bpm) : bpm > 138 && !FAST_OK.has(id) ? 0.5 : 1;
-    if (ASYM.has(id)) this.mirror[id] = !this.mirror[id];
+    // only while the move is (nearly) invisible – picked again mid fade-out, changing its
+    // tempo or side would make it jump
+    if (this.w[id] < 0.02) {
+      this.rate[id] = id === 'idle' ? 120 / Math.max(40, bpm) : bpm > 138 && !FAST_OK.has(id) ? 0.5 : 1;
+      if (ASYM.has(id)) this.mirror[id] = !this.mirror[id];
+    }
     this.history.push(id);
     if (this.history.length > 5) this.history.shift();
   }
@@ -1278,15 +1309,18 @@ export class DanceController {
     }
     const out = this.out;
     out.facing = 0;
+    let fs = 0, fc = 0;
     for (const key of KEYS) { out[key][0] = 0; out[key][1] = 0; out[key][2] = 0; }
     for (const id of this.ids) {
       const w = this.w[id] / sum;
       if (w < 0.001) continue;
       MOVES[id](this.beat * this.rate[id], this.tmp);
       if (this.mirror[id]) mirrorPose(this.tmp);
-      out.facing += this.tmp.facing * w;
+      fs += Math.sin(this.tmp.facing) * w;
+      fc += Math.cos(this.tmp.facing) * w;
       for (const key of KEYS) for (let j = 0; j < 3; j++) out[key][j] += this.tmp[key][j] * w;
     }
+    out.facing = Math.hypot(fs, fc) > 1e-4 ? Math.atan2(fs, fc) : 0;
     const b = this.base;
     out.facing *= energy > 0.15 ? 1 : energy / 0.15;
     for (const key of KEYS) for (let j = 0; j < 3; j++) out[key][j] = b[key][j] + (out[key][j] - b[key][j]) * energy;
@@ -1303,6 +1337,47 @@ export class DanceController {
       out.hip[1] += 0.05 * e;
       this.accent *= Math.exp(-dt * 1.6);
     }
+    return this.smooth(out, dt);
+  }
+
+  // Butter: every joint follows the dance through two critically damped springs in a row
+  // (~45 ms each), so a move's snaps, keyframe hits and hand-offs become quick, smooth motions –
+  // position, speed and acceleration all change smoothly, with no overshoot. Facing goes the
+  // short way round.
+  smooth(out, dt) {
+    if (!this.sm || this.fixed != null) {
+      this.sm = this.sm || [makePose(), makePose()];
+      this.sv = this.sv || [makePose(), makePose()];
+      for (let s = 0; s < 2; s++) {
+        this.sm[s].facing = out.facing; this.sv[s].facing = 0;
+        for (const k of KEYS) for (let j = 0; j < 3; j++) { this.sm[s][k][j] = out[k][j]; this.sv[s][k][j] = 0; }
+      }
+      return out;
+    }
+    const om = 2 / 0.045, x = om * Math.min(dt, 0.1);
+    const ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
+    let tgt = out;
+    for (let s = 0; s < 2; s++) {
+      const m = this.sm[s], v = this.sv[s];
+      // facing: chase the target the short way round
+      {
+        const t = m.facing + wrap(tgt.facing - m.facing), ch = m.facing - t, tmp = (v.facing + om * ch) * dt;
+        v.facing = (v.facing - om * tmp) * ex;
+        m.facing = wrap(t + (ch + tmp) * ex);
+      }
+      for (const k of KEYS) {
+        const mk = m[k], vk = v[k], tk = tgt[k];
+        for (let j = 0; j < 3; j++) {
+          const ch = mk[j] - tk[j], tmp = (vk[j] + om * ch) * dt;
+          vk[j] = (vk[j] - om * tmp) * ex;
+          mk[j] = tk[j] + (ch + tmp) * ex;
+        }
+      }
+      tgt = m;
+    }
+    out.facing = tgt.facing;
+    for (const k of KEYS) { out[k][0] = tgt[k][0]; out[k][1] = tgt[k][1]; out[k][2] = tgt[k][2]; }
     return out;
   }
 }

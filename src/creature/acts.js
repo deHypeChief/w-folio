@@ -570,7 +570,7 @@ export class Acts {
       const a = pose[k], b = p[k];
       a[0] += (b[0] - a[0]) * w; a[1] += (b[1] - a[1]) * w; a[2] += (b[2] - a[2]) * w;
     }
-    pose.facing += (p.facing - pose.facing) * w;
+    pose.facing += wrap(p.facing - pose.facing) * w; // the short way round
     // root: walking / riding / flipping (fades with the act, so he glides home on scroll)
     const r = this.root;
     r.x = A.root.x * w; r.y = A.root.y * w; r.z = A.root.z * w; r.rx = A.root.rx * w;
