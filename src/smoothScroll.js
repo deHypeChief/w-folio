@@ -18,7 +18,23 @@ let trip = null; // { from, to, t0, dur, lock } while smoothTo is running
 // momentum right after it – is swallowed, so you land there instead of flying past.
 let snapAt = null;
 let swallow = false, lastWheel = 0;
-export function setSnap(fn) { snapAt = fn; }
+export function setSnap(fn) { snapAt = fn; syncTouch(); }
+
+// A touchmove listener that may cancel the swipe (non-passive) makes the browser wait for the
+// page's JavaScript before it scrolls each swipe, and the main thread is busy drawing the 3D
+// scene, so every swipe starts late and stutters. It is only needed on the landing screen (to
+// start the guided glide) and during that glide; everywhere else touch scrolling is left to the
+// browser alone.
+let touchOn = false;
+function syncTouch() {
+  if (!el) return;
+  const s = snapAt?.();
+  const want = !!trip?.lock || (s != null && el.scrollTop < s - 2);
+  if (want === touchOn) return;
+  touchOn = want;
+  if (want) el.addEventListener('touchmove', onTouchMove, { passive: false });
+  else el.removeEventListener('touchmove', onTouchMove);
+}
 function snapDown() {
   const s = snapAt?.();
   if (s == null || trip?.lock) return !!trip?.lock;
@@ -46,7 +62,7 @@ function tick(now) {
   }
   el.scrollTop = cur;
   if (trip || cur !== target) raf = requestAnimationFrame(tick);
-  else raf = 0;
+  else { raf = 0; syncTouch(); }
 }
 function run() {
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
@@ -105,6 +121,7 @@ function onTouchMove(e) {
 
 // scrolled some other way (touch, scrollbar, find-in-page): take that as the new resting point
 function onScroll() {
+  syncTouch();
   if (raf) return;
   // a native scroll (touch momentum, scrollbar) heading down from the landing screen
   // (not a jump straight past it – a scrollbar drag, find-in-page, a link)
@@ -136,13 +153,15 @@ export function attachSmoothScroll(node) {
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('scroll', onScroll, { passive: true });
   el.addEventListener('touchstart', onTouchStart, { passive: true });
-  el.addEventListener('touchmove', onTouchMove, { passive: false });
+  touchOn = false;
+  syncTouch();
   window.addEventListener('keydown', onKey);
   return () => {
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('scroll', onScroll);
     el.removeEventListener('touchstart', onTouchStart);
     el.removeEventListener('touchmove', onTouchMove);
+    touchOn = false;
     window.removeEventListener('keydown', onKey);
     cancelAnimationFrame(raf); raf = 0; el = null;
   };

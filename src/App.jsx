@@ -232,10 +232,19 @@ function CameraRig({ view, onSettled, entrance }) {
 function Band3D() {
   const { camera } = useThree();
   const ref = useRef();
+  const bandEl = useRef(null);
   useFrame(() => {
     const m = ref.current;
-    const bt = scrollState.bandTop;
     if (!m) return;
+    // measured here, this frame: the page's scroll handler runs after the scene has drawn, so
+    // its value is a frame old and the black edge trailed the text above it while scrolling
+    let bt = scrollState.bandTop;
+    if (!bandEl.current?.isConnected) bandEl.current = document.querySelector('#intro .band');
+    const b = bandEl.current;
+    if (b && scrollState.stage > 0 && !scrollState.hidden) {
+      bt = b.getBoundingClientRect().top / (b.closest('.scroller')?.clientHeight || innerHeight);
+      scrollState.bandTop = bt;
+    }
     m.visible = scrollState.stageSmooth > 0.005 && bt < 1.05 && !scrollState.win.on;
     LEDGE_CLIP.constant = 1000;
     if (!m.visible) return;

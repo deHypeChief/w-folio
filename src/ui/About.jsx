@@ -24,76 +24,106 @@ const About = forwardRef(function About({ appRef, onNav }, ref) {
   const [inView, setInView] = useState(false);
   const raf = useRef(0);
 
+  // Runs once per frame while scrolling. All the measuring is done first and all the writing
+  // after: mixing them (write a style, then read a position) makes the browser redo the page
+  // layout several times a frame, which on a phone is what made this section stutter. Styles
+  // are only written when their value actually changes.
+  const last = useRef({});
+  const setVar = (node, name, v) => {
+    const L = last.current, k = name + (node === appRef.current ? '@app' : '@' + (node.id || node.className));
+    if (L[k] === v) return;
+    L[k] = v;
+    node.style.setProperty(name, v);
+  };
   const onScroll = useCallback((e) => {
     const el = e.currentTarget;
     cancelAnimationFrame(raf.current);
     raf.current = requestAnimationFrame(() => {
-      const p = Math.min(1, Math.max(0, el.scrollTop / el.clientHeight));
+      const app = appRef.current;
+      // ---- read
+      const h = el.clientHeight, top = el.scrollTop;
+      const p = Math.min(1, Math.max(0, top / h));
+      const sec = el.querySelector('#intro');
+      const band = sec?.querySelector('.band');
+      const bandR = band?.getBoundingClientRect();
+      const navB = app?.querySelector('.nav')?.getBoundingClientRect().bottom ?? 90;
+      const wk = el.querySelector('#work');
+      const wkr = wk?.getBoundingClientRect();
+      const ft = el.querySelector('#footer')?.getBoundingClientRect().top ?? Infinity;
+      const stk = el.querySelector('#stack'), win = stk?.querySelector('.stack-win');
+      const winR = win?.getBoundingClientRect();
+      const stkTop = stk?.getBoundingClientRect().top ?? Infinity;
+      const bodyL = stk?.querySelector('.stack-body')?.getBoundingClientRect().left ?? 0;
+      const zone = el.querySelector('.foot-peek');
+      const zoneR = zone?.getBoundingClientRect();
+      const colsB = el.querySelector('.foot-cols')?.getBoundingClientRect().bottom;
+      const elTop = el.getBoundingClientRect().top;
+      const ibr = sec?.querySelector('.intro-body')?.getBoundingClientRect();
+      const fig = sec?.querySelector('.intro-fig');
+      const figTop = fig?.getBoundingClientRect().top;
+
+      // ---- state (no DOM)
       scrollState.p = p;
       if (p > 0.02) dispatchEvent(new Event('page-scrolled')); // the nav docks early if you scroll during the intro
-
-      appRef.current?.style.setProperty('--sp', p.toFixed(3));
       setInView((v) => (p > 0.45 ? true : p < 0.2 ? false : v));
-      const h = el.clientHeight, top = el.scrollTop;
-      const sec = el.querySelector('#intro');
+      let g = 0;
       if (sec) {
         scrollState.stage = Math.min(1, Math.max(0, (top + h - sec.offsetTop) / h));
-        const g = Math.min(1, Math.max(0, (top - sec.offsetTop + h * 0.35) / (h * 0.75)));
+        g = Math.min(1, Math.max(0, (top - sec.offsetTop + h * 0.35) / (h * 0.75)));
         scrollState.grow = g;
-        sec.style.setProperty('--grow', (g * g * (3 - 2 * g)).toFixed(3));
-        const band = sec.querySelector('.band');
-        if (band) scrollState.bandTop = band.getBoundingClientRect().top / h;
-        // nav goes light-on-dark once the black page reaches the top of the screen
-        if (band && appRef.current) {
-          const bt = band.getBoundingClientRect().top;
-          const navB = appRef.current.querySelector('.nav')?.getBoundingClientRect().bottom ?? 90;
-          appRef.current.style.setProperty('--bandpx', Math.max(0, bt).toFixed(0) + 'px');
-          // …and back to dark-on-light when the white work section reaches it
-          const wk = el.querySelector('#work');
-          const wt = wk ? wk.getBoundingClientRect().top : Infinity;
-          // …and light-on-dark again over the black footer
-          const ft = el.querySelector('#footer')?.getBoundingClientRect().top ?? Infinity;
-          appRef.current.dataset.dark = (bt < navB + 24 && wt > navB) || ft < navB ? '1' : ''; // data attr: React re-renders the class list
-        }
-        // stack section window: once the page is past the story (he is fully covered anyway),
-        // the camera frames him into this window, wherever it sits on screen
-        const stk = el.querySelector('#stack'), win = stk?.querySelector('.stack-win');
-        if (win) {
-          const r = win.getBoundingClientRect();
-          // side-by-side layout: he gets all the room left of the text, not just the column
-          const bl = stk.querySelector('.stack-body')?.getBoundingClientRect().left ?? 0;
-          const wide = bl > r.right;
-          Object.assign(scrollState.win, {
-            on: stk.getBoundingClientRect().top < h * 1.6,
-            x: wide ? 0 : r.left, y: r.top, w: wide ? bl - 32 : r.width, h: r.height, W: el.clientWidth, H: h,
-          });
-        }
-        // footer: he peeks his head up out of the see-through strip at the very bottom
-        const zone = el.querySelector('.foot-peek');
-        if (zone) {
-          const r = zone.getBoundingClientRect();
-          const F = scrollState.foot;
-          F.on = r.top < h;
-          F.f = Math.min(1, Math.max(0, (h - r.top) / r.height));
-          F.dy = Math.max(0, r.bottom - h);
-          // where the footer's text ends on screen: he stays below it (so the links stay readable)
-          const cols = el.querySelector('.foot-cols');
-          F.clear = cols ? cols.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
-          if (appRef.current) appRef.current.dataset.foot = F.on ? '1' : '';
-        }
-        // the white Work section covers the whole screen: no 3D shows, so the render loop can rest
-        const wkr = el.querySelector('#work')?.getBoundingClientRect();
-        const hidden = !!wkr && wkr.top <= 0 && wkr.bottom >= h;
-        if (hidden !== scrollState.hidden) {
-          scrollState.hidden = hidden;
-          dispatchEvent(new CustomEvent('scene-hidden', { detail: hidden }));
-        }
-        // photo: opens from a small rounded square to the full frame as it comes up the screen
-        const fig = sec.querySelector('.intro-fig');
-        if (fig) {
-          const r = Math.min(1, Math.max(0, (h - fig.getBoundingClientRect().top) / (h * 0.75)));
-          fig.style.setProperty('--rv', (1 - Math.pow(1 - r, 3)).toFixed(3));
-        }
+        if (bandR) scrollState.bandTop = bandR.top / h;
+      }
+      // stack section window: once the page is past the story (he is fully covered anyway),
+      // the camera frames him into this window, wherever it sits on screen
+      if (winR) {
+        // side-by-side layout: he gets all the room left of the text, not just the column
+        const wide = bodyL > winR.right;
+        Object.assign(scrollState.win, {
+          on: stkTop < h * 1.6,
+          x: wide ? 0 : winR.left, y: winR.top, w: wide ? bodyL - 32 : winR.width, h: winR.height, W: el.clientWidth, H: h,
+        });
+      }
+      // footer: he peeks his head up out of the see-through strip at the very bottom
+      const F = scrollState.foot;
+      if (zoneR) {
+        F.on = zoneR.top < h;
+        F.f = Math.min(1, Math.max(0, (h - zoneR.top) / zoneR.height));
+        F.dy = Math.max(0, zoneR.bottom - h);
+        // where the footer's text ends on screen: he stays below it (so the links stay readable)
+        F.clear = colsB != null ? colsB - elTop : 0;
+      }
+      // the black story page and the white Work section are solid: while they (together) cover
+      // the whole screen no 3D shows, so the render loop can rest – the phone does far less work
+      // and scrolling the story stays smooth
+      const solid = [ibr, wkr].filter(Boolean).sort((x, y) => x.top - y.top);
+      let reach = 0;
+      for (const r of solid) if (r.top <= reach + 1 && r.bottom > reach) reach = r.bottom;
+      const hidden = reach >= h;
+      if (hidden !== scrollState.hidden) {
+        scrollState.hidden = hidden;
+        dispatchEvent(new CustomEvent('scene-hidden', { detail: hidden }));
+      }
+
+      // ---- write
+      if (app) setVar(app, '--sp', p.toFixed(3));
+      if (sec) setVar(sec, '--grow', (g * g * (3 - 2 * g)).toFixed(3));
+      if (bandR && app) {
+        // nav goes light-on-dark once the black page reaches the top of the screen,
+        // back to dark-on-light when the white work section reaches it, light again over the footer
+        const bt = bandR.top;
+        setVar(app, '--bandpx', Math.max(0, bt).toFixed(0) + 'px');
+        const wt = wkr ? wkr.top : Infinity;
+        const dark = (bt < navB + 24 && wt > navB) || ft < navB ? '1' : '';
+        if (app.dataset.dark !== dark) app.dataset.dark = dark; // data attr: React re-renders the class list
+      }
+      if (zoneR && app) {
+        const foot = F.on ? '1' : '';
+        if (app.dataset.foot !== foot) app.dataset.foot = foot;
+      }
+      // photo: opens from a small rounded square to the full frame as it comes up the screen
+      if (fig && figTop != null) {
+        const r = Math.min(1, Math.max(0, (h - figTop) / (h * 0.75)));
+        setVar(fig, '--rv', (1 - Math.pow(1 - r, 3)).toFixed(3));
       }
     });
   }, [appRef]);

@@ -27,14 +27,19 @@ export const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.
 export const WEAK = TIER === 0 || (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
 
 const dev = window.devicePixelRatio || 1;
+// Phones: hardware multisampling (MSAA) is close to free on their tile-based GPUs and is what
+// keeps thousands of thin strands from turning into jagged, pixelated stair-steps, so it is on.
+// Resolution stays near the screen's own (2x is as sharp as the eye can tell at arm's length).
 export const QUALITY = PHONE
   ? WEAK
-    ? { detail: 0.22, minDetail: 0.14, maxDpr: Math.min(dev, 1.25), shadows: false, aa: false }
-    : { detail: 0.34, minDetail: 0.2, maxDpr: Math.min(dev, 1.6), shadows: false, aa: false }
+    ? { detail: 0.22, minDetail: 0.14, maxDpr: Math.min(dev, 1.75), minDpr: Math.min(dev, 1.35), lastDpr: Math.min(dev, 1.2), shadows: false, aa: true }
+    : { detail: 0.34, minDetail: 0.2, maxDpr: Math.min(dev, 2), minDpr: Math.min(dev, 1.6), lastDpr: Math.min(dev, 1.35), shadows: false, aa: true }
   : TIER >= 2
     ? { detail: 1, minDetail: 0.45, maxDpr: Math.min(dev, 2), shadows: true, aa: true }
     : { detail: WEAK ? 0.45 : 0.6, minDetail: 0.3, maxDpr: Math.min(dev, 1.5), shadows: !WEAK, aa: true };
-// the lowest resolution auto-quality may use: the screen's own pixels (never blurry),
-// only a little under on a machine that still can't keep up at the fewest strands
-export const MIN_DPR = Math.min(1, QUALITY.maxDpr);
-export const LAST_DPR = 0.85;
+// The lowest resolution auto-quality drops to before it thins the fur instead: the screen's own
+// pixels on a computer; on a phone (whose CSS pixel is 2-3 real ones) well above 1x, because
+// 1x there is visibly blocky. Only a machine that still can't keep up at the fewest strands
+// goes a little lower, to LAST_DPR.
+export const MIN_DPR = QUALITY.minDpr ?? Math.min(1, QUALITY.maxDpr);
+export const LAST_DPR = QUALITY.lastDpr ?? 0.85;

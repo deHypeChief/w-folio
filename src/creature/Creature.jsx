@@ -153,7 +153,9 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     }
   }
 
-  function swapIn(S, P) {
+  // keep: an auto-quality change of the same coat (fewer strands): swap it in place, no
+  // shedding and growing back in (that read as his fur dropping out for no reason)
+  function swapIn(S, P, keep = false) {
     if (S.look) looksRoot.remove(S.look.group);
     const key = P.preset.id + '@' + P.detail;
     let look = S.cache.get(key);
@@ -172,8 +174,10 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     S.look = look;
     if (hat) fitHat(hat, look);
     S.key = key;
-    S.phase = 'in';
-    S.grow = 0;
+    if (!keep) {
+      S.phase = 'in';
+      S.grow = 0;
+    }
     (look.kind === 'fur' ? debris.fluff : debris.petal).setPalette(look.particleColors);
   }
 
@@ -181,13 +185,13 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     const S = st.current;
     const P = props.current;
     const dt = Math.min(Math.max(rawDt, 1e-4), 1 / 30);
-    hat?.userData.update(dt);
     S.time += dt;
     shared.u.uTime.value = S.time;
 
     // ---- look switching: shrink out (shedding) -> grow in from the feet up
     const want = P.preset.id + '@' + P.detail;
     if (!S.look) swapIn(S, P);
+    else if (want !== S.key && S.phase !== 'out' && want.split('@')[0] === S.key.split('@')[0]) swapIn(S, P, true);
     else if (want !== S.key && S.phase !== 'out') {
       S.phase = 'out';
       emit(S.look, 260, 1.8);
@@ -248,10 +252,11 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
       pose.hip[1] -= 0.04 * k;
     }
     // ---- entrance: jump in from below the screen (styles in entrance.js)
-    let jy = 0, gazeK = 1;
+    let jy = 0, gazeK = 1, waiting = false;
     const E = P.entrance;
     if (E && !E.over) {
       const t = DBGQ.has('jt') ? Number(DBGQ.get('jt')) : (performance.now() - E.t0) / 1000 - E.delay;
+      waiting = t < 0; // still out of sight below the screen, waiting for his cue
       const info = entranceFrame(E.style, t, pose, S.entInfo || (S.entInfo = {}));
       if (!info) { E.over = true; E.dip = 0; }
       else {
@@ -316,6 +321,14 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     }
     applyPose(rig, pose);
     acts.place(rig, state.camera, dt);
+    // the hat eases after his head, so it must follow where the head is *this* frame (before,
+    // it read last frame's: on the first frames it flashed up where he stands, then dropped
+    // out of sight). While he waits below the screen to jump in, it stays hidden.
+    if (hat) {
+      hat.visible = !waiting;
+      rig.root.updateMatrixWorld();
+      hat.userData.update(dt);
+    }
 
     // where he is on screen (canvas px), so a tap on him can change his coat (App.jsx)
     {
@@ -391,7 +404,11 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
     blob.position.set(hp.x, 0.003, hp.z);
     const bs = (1.3 + Math.min(0, hp.y - 0.88) * 2) * (1 - 0.45 * Math.min(1, air / 1.2));
     blob.scale.set(bs, bs * 0.8, 1);
-    blob.material.opacity = Math.max(0, 1 - air / 1.1);
+    // …and there is none while he is down below the floor (waiting to jump in from under the
+    // screen): it fades in only as he comes up to it
+    const under = Math.min(1, Math.max(0, 1 + rig.root.position.y / 0.4));
+    blob.visible = !waiting && under > 0.001;
+    blob.material.opacity = Math.max(0, 1 - air / 1.1) * under;
 
     if (P.onStatus && dance.active !== S.lastActive) {
       S.lastActive = dance.active;
