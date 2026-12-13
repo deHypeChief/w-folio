@@ -29,16 +29,20 @@ let touchOn = false;
 function syncTouch() {
   if (!el) return;
   const s = snapAt?.();
-  const want = !!trip?.lock || (s != null && el.scrollTop < s - 2);
+  const want = !!trip?.lock || (s != null && el.scrollTop <= Math.min(s * 0.12, 120));
   if (want === touchOn) return;
   touchOn = want;
   if (want) el.addEventListener('touchmove', onTouchMove, { passive: false });
   else el.removeEventListener('touchmove', onTouchMove);
 }
+// Only from the landing screen itself (the top of the page): coming back up from About or the
+// story and scrolling down again used to trigger it too, so the page kept snapping back to the
+// top of About around there.
+const fromTop = (s) => cur <= Math.min(s * 0.12, 120);
 function snapDown() {
   const s = snapAt?.();
   if (s == null || trip?.lock) return !!trip?.lock;
-  if (cur >= s - 2) return false; // already there or past it: scroll as normal
+  if (cur >= s - 2 || !fromTop(s)) return false; // not starting from the landing screen: scroll as normal
   trip = { from: el.scrollTop, to: clamp(s), t0: performance.now(), dur: 1150, lock: true };
   swallow = true;
   run();
