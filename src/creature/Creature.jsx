@@ -184,7 +184,9 @@ export default function Creature({ preset, detail, move, style = 'mix', gaze = 0
   useFrame((state, rawDt) => {
     const S = st.current;
     const P = props.current;
-    const dt = Math.min(Math.max(rawDt, 1e-4), 1 / 30);
+    // up to 1/20s a frame: capped at 1/30 he danced in slow motion whenever a phone dropped
+    // under 30fps (the springs below sub-step, so a longer frame stays stable)
+    const dt = Math.min(Math.max(rawDt, 1e-4), 1 / 20);
     S.time += dt;
     shared.u.uTime.value = S.time;
 

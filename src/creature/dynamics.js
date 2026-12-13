@@ -46,8 +46,8 @@ export class BoneDynamics {
       this.acc[i].lerp(_a, 0.4);
 
       const lag = this.lag[i], lv = this.lagVel[i], acc = this.acc[i];
-      const h = dt / 2;
-      for (let s = 0; s < 2; s++) {
+      const steps = Math.max(2, Math.ceil(dt * 120)), h = dt / steps; // <= 1/120s each
+      for (let s = 0; s < steps; s++) {
         lv.x += (-this.K * lag.x - this.C * lv.x - acc.x * this.G) * h;
         lv.y += (-this.K * lag.y - this.C * lv.y - acc.y * this.G) * h;
         lv.z += (-this.K * lag.z - this.C * lv.z - acc.z * this.G) * h;

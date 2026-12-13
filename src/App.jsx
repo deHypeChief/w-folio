@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree, addEffect } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -9,7 +9,7 @@ import Panel from './ui/Panel.jsx';
 import MusicPanel from './ui/MusicPanel.jsx';
 import MusicPill from './ui/MusicPill.jsx';
 import { music } from './music/MusicEngine.js';
-import { attachSmoothScroll, smoothTo, jumpTo, setSnap } from './smoothScroll.js';
+import { attachSmoothScroll, smoothTo, jumpTo, setSnap, pumpScroll } from './smoothScroll.js';
 import Nav from './ui/Nav.jsx';
 import Poster, { Sky } from './ui/Poster.jsx';
 import { TickerWorld } from './ui/Ticker.jsx';
@@ -218,8 +218,14 @@ function CameraRig({ view, onSettled, entrance }) {
     if (sw > 0) camera.rotateZ(scrollState.selfie.roll * sw);
     const fov = FOV + (scrollState.selfie.fov - FOV) * sw;
     if (camera.fov !== fov) camera.fov = fov;
-    const sh = document.querySelector('.shutter');
-    if (sh) sh.style.opacity = view === 'hero' ? scrollState.selfie.flash.toFixed(3) : '0';
+    // only touch the page's styles when the value changes (a style write every frame makes the
+    // browser re-check the page's styles every frame)
+    const flash = view === 'hero' ? scrollState.selfie.flash.toFixed(3) : '0';
+    if (st.flash !== flash) {
+      st.flash = flash;
+      const sh = document.querySelector('.shutter');
+      if (sh) sh.style.opacity = flash;
+    }
     camera.setViewOffset(size.width, size.height, 0, size.height * st.off, size.width, size.height);
     camera.updateProjectionMatrix();
     // hand over to orbit only once the glide has actually arrived (from the footer it is a long way)
@@ -232,19 +238,10 @@ function CameraRig({ view, onSettled, entrance }) {
 function Band3D() {
   const { camera } = useThree();
   const ref = useRef();
-  const bandEl = useRef(null);
   useFrame(() => {
     const m = ref.current;
     if (!m) return;
-    // measured here, this frame: the page's scroll handler runs after the scene has drawn, so
-    // its value is a frame old and the black edge trailed the text above it while scrolling
-    let bt = scrollState.bandTop;
-    if (!bandEl.current?.isConnected) bandEl.current = document.querySelector('#intro .band');
-    const b = bandEl.current;
-    if (b && scrollState.stage > 0 && !scrollState.hidden) {
-      bt = b.getBoundingClientRect().top / (b.closest('.scroller')?.clientHeight || innerHeight);
-      scrollState.bandTop = bt;
-    }
+    const bt = scrollState.bandTop; // measured this frame, before the scene updates (About.jsx)
     m.visible = scrollState.stageSmooth > 0.005 && bt < 1.05 && !scrollState.win.on;
     LEDGE_CLIP.constant = 1000;
     if (!m.visible) return;
@@ -348,6 +345,9 @@ export default function App() {
   }, [view]);
   const [toast, setToast] = useState('');
   useEffect(() => attachSmoothScroll(scrollerRef.current), []); // glide, don't jump
+  // every frame, before the scene updates: scroll the page, then measure it (About.jsx), so the
+  // camera, the 3D band and the page all agree on where the page is this frame
+  useEffect(() => addEffect((t) => { pumpScroll(t); scrollState.measure?.(); }), []);
   // the first scroll down from the landing screen glides to the About peek, then lets go
   useEffect(() => {
     setSnap(view === 'hero' ? () => scrollerRef.current?.clientHeight ?? null : null);

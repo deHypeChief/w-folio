@@ -19,29 +19,44 @@ const COMPANIES = [
 const LOOP = Array.from({ length: Math.ceil(8 / COMPANIES.length) }, () => COMPANIES).flat();
 
 // Scroll layer over the 3D scene: one empty screen (the hero), then the about section.
-// Scrolling drives scrollState.p (camera + creature read it) and --sp on the app root.
+// Scrolling drives scrollState.p (camera + creature read it) and --sp on the few things that fade
+// with it (set on them, not on the app root: a variable changed on the root makes the browser
+// re-style the whole page).
 const About = forwardRef(function About({ appRef, onNav }, ref) {
   const [inView, setInView] = useState(false);
   const raf = useRef(0);
 
-  // Runs once per frame while scrolling. All the measuring is done first and all the writing
-  // after: mixing them (write a style, then read a position) makes the browser redo the page
-  // layout several times a frame, which on a phone is what made this section stutter. Styles
-  // are only written when their value actually changes.
-  const last = useRef({});
+  // measure(): where everything on the page is, once a frame while it scrolls. The 3D scene
+  // calls it at the start of each of its frames (App.jsx), so the camera and the 3D band use
+  // this frame's positions; while the scene is paused, the scroll event's own frame runs it.
+  // All the measuring is done first and all the writing after (mixing them makes the browser
+  // redo the layout several times a frame), and styles are only written when they change.
+  const self = useRef(null);
+  const setRef = useCallback((node) => {
+    self.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+  const dirty = useRef(true);
+  const seen = useRef({ top: -1, h: -1 });
+  const last = useRef(new WeakMap());
   const setVar = (node, name, v) => {
-    const L = last.current, k = name + (node === appRef.current ? '@app' : '@' + (node.id || node.className));
-    if (L[k] === v) return;
-    L[k] = v;
+    let L = last.current.get(node);
+    if (!L) last.current.set(node, (L = {}));
+    if (L[name] === v) return;
+    L[name] = v;
     node.style.setProperty(name, v);
   };
-  const onScroll = useCallback((e) => {
-    const el = e.currentTarget;
-    cancelAnimationFrame(raf.current);
-    raf.current = requestAnimationFrame(() => {
+  const measure = useCallback(() => {
+    const el = self.current;
+    if (!el) return;
+    {
+      const h = el.clientHeight, top = el.scrollTop;
+      if (!dirty.current && top === seen.current.top && h === seen.current.h) return;
+      dirty.current = false;
+      seen.current.top = top; seen.current.h = h;
       const app = appRef.current;
       // ---- read
-      const h = el.clientHeight, top = el.scrollTop;
       const p = Math.min(1, Math.max(0, top / h));
       const sec = el.querySelector('#intro');
       const band = sec?.querySelector('.band');
@@ -105,13 +120,20 @@ const About = forwardRef(function About({ appRef, onNav }, ref) {
       }
 
       // ---- write
-      if (app) setVar(app, '--sp', p.toFixed(3));
-      if (sec) setVar(sec, '--grow', (g * g * (3 - 2 * g)).toFixed(3));
+      if (app) for (const n of app.querySelectorAll('.poster, .nav, .ticker')) setVar(n, '--sp', p.toFixed(3));
+      if (band) {
+        const before = last.current.get(band)?.['--grow'];
+        setVar(band, '--grow', (g * g * (3 - 2 * g)).toFixed(3));
+        // --grow makes the band taller, which moves its top edge: the 3D band follows that edge,
+        // so read it again (only on frames where it changed)
+        if (last.current.get(band)['--grow'] !== before) scrollState.bandTop = band.getBoundingClientRect().top / h;
+      }
       if (bandR && app) {
         // nav goes light-on-dark once the black page reaches the top of the screen,
         // back to dark-on-light when the white work section reaches it, light again over the footer
         const bt = bandR.top;
-        setVar(app, '--bandpx', Math.max(0, bt).toFixed(0) + 'px');
+        const nav = app.querySelector('.nav');
+        if (nav) setVar(nav, '--bandpx', Math.max(0, bt).toFixed(0) + 'px');
         const wt = wkr ? wkr.top : Infinity;
         const dark = (bt < navB + 24 && wt > navB) || ft < navB ? '1' : '';
         if (app.dataset.dark !== dark) app.dataset.dark = dark; // data attr: React re-renders the class list
@@ -125,14 +147,23 @@ const About = forwardRef(function About({ appRef, onNav }, ref) {
         const r = Math.min(1, Math.max(0, (h - figTop) / (h * 0.75)));
         setVar(fig, '--rv', (1 - Math.pow(1 - r, 3)).toFixed(3));
       }
-    });
+    }
   }, [appRef]);
+  useEffect(() => {
+    scrollState.measure = measure;
+    return () => { if (scrollState.measure === measure) scrollState.measure = null; };
+  }, [measure]);
+  const onScroll = useCallback(() => {
+    dirty.current = true;
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(measure);
+  }, [measure]);
 
   useEffect(() => () => { scrollState.p = 0; scrollState.stage = 0; scrollState.grow = 0; }, []);
 
   let n = 0;
   return (
-    <div className="scroller" ref={ref} onScroll={onScroll}>
+    <div className="scroller" ref={setRef} onScroll={onScroll}>
       <section className="hero-space" aria-hidden="true" />
       <section id="about" className={'about' + (inView ? ' in' : '')}>
         <p className="about-tag" style={{ '--d': 0 }}>( dehypechief® )</p>

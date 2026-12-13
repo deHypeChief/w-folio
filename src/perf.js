@@ -29,11 +29,12 @@ export const WEAK = TIER === 0 || (navigator.deviceMemory || 8) <= 4 || (navigat
 const dev = window.devicePixelRatio || 1;
 // Phones: hardware multisampling (MSAA) is close to free on their tile-based GPUs and is what
 // keeps thousands of thin strands from turning into jagged, pixelated stair-steps, so it is on.
-// Resolution stays near the screen's own (2x is as sharp as the eye can tell at arm's length).
+// With it, 1.5x already looks clean, and it is cheaper than the old 1.6x without: 2x made
+// the phone shade ~1.8x the pixels and dropped the dancer to slow motion.
 export const QUALITY = PHONE
   ? WEAK
-    ? { detail: 0.22, minDetail: 0.14, maxDpr: Math.min(dev, 1.75), minDpr: Math.min(dev, 1.35), lastDpr: Math.min(dev, 1.2), shadows: false, aa: true }
-    : { detail: 0.34, minDetail: 0.2, maxDpr: Math.min(dev, 2), minDpr: Math.min(dev, 1.6), lastDpr: Math.min(dev, 1.35), shadows: false, aa: true }
+    ? { detail: 0.22, minDetail: 0.14, maxDpr: Math.min(dev, 1.3), minDpr: Math.min(dev, 1.15), lastDpr: Math.min(dev, 1), shadows: false, aa: true }
+    : { detail: 0.34, minDetail: 0.2, maxDpr: Math.min(dev, 1.5), minDpr: Math.min(dev, 1.25), lastDpr: Math.min(dev, 1.1), shadows: false, aa: true }
   : TIER >= 2
     ? { detail: 1, minDetail: 0.45, maxDpr: Math.min(dev, 2), shadows: true, aa: true }
     : { detail: WEAK ? 0.45 : 0.6, minDetail: 0.3, maxDpr: Math.min(dev, 1.5), shadows: !WEAK, aa: true };

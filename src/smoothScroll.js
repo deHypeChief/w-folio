@@ -49,7 +49,15 @@ const max = () => (el ? el.scrollHeight - el.clientHeight : 0);
 const clamp = (v) => Math.max(0, Math.min(max(), v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-function tick(now) {
+// One step of the glide. It runs at most once a frame: the 3D scene calls pumpScroll() at the
+// very start of its frame (before it reads the page or draws), so the page scrolls first and the
+// scene is drawn for where the page is *now*; its own rAF (below) only takes over while the
+// scene isn't drawing. Before, the step ran after the scene had drawn, so the 3D band edge and
+// camera trailed the text by a frame – a judder on every wheel scroll.
+let lastStep = -1;
+function step(now) {
+  if (now === lastStep) return;
+  lastStep = now;
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
   last = now;
   if (trip) {
@@ -61,8 +69,14 @@ function tick(now) {
     if (Math.abs(target - cur) < 0.4) cur = target;
   }
   el.scrollTop = cur;
-  if (trip || cur !== target) raf = requestAnimationFrame(tick);
+}
+function tick(now) {
+  step(now);
+  if (el && (trip || cur !== target)) raf = requestAnimationFrame(tick);
   else { raf = 0; syncTouch(); }
+}
+export function pumpScroll(now) {
+  if (raf && el) step(now);
 }
 function run() {
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
